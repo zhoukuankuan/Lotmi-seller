@@ -27,20 +27,20 @@ export function Drawer({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px]" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-[#18181B]/30 backdrop-blur-[1px]" onClick={onClose}>
       <div
-        className={`flex h-full w-full ${widthClass} flex-col bg-white shadow-2xl border-l border-slate-200`}
+        className={`flex h-full w-full ${widthClass} flex-col bg-white shadow-2xl border-l border-[#E6E5E0]`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-3.5">
+        <div className="flex items-start justify-between border-b border-[#E6E5E0] bg-[#FAF9F6] px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-            {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+            <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">{title}</h2>
+            {subtitle ? <p className="mt-0.5 text-xs text-[#8C877E]">{subtitle}</p> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="rounded-md p-1 text-[#8C877E] hover:bg-[#EFECE6] hover:text-[#18181B] cursor-pointer"
             aria-label="关闭"
           >
             <X className="h-4 w-4" />
@@ -79,22 +79,22 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/35 p-4 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
-        className={`flex max-h-[88vh] w-full ${widthClass} flex-col rounded-xl border border-slate-200 bg-white shadow-2xl`}
+        className={`flex max-h-[88vh] w-full ${widthClass} flex-col rounded-[12px] border border-[#E6E5E0] bg-white shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-3.5">
+        <div className="flex items-start justify-between border-b border-[#E6E5E0] bg-[#FAF9F6] px-5 py-3.5 rounded-t-[12px]">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
-            {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+            <h2 className="text-sm font-semibold tracking-tight text-[#18181B]">{title}</h2>
+            {subtitle ? <p className="mt-0.5 text-xs text-[#8C877E]">{subtitle}</p> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="rounded-md p-1 text-[#8C877E] hover:bg-[#EFECE6] hover:text-[#18181B] cursor-pointer"
             aria-label="关闭"
           >
             <X className="h-4 w-4" />

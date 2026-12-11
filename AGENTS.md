@@ -37,7 +37,7 @@
 - **SQLite / PostgreSQL 双兼容**：默认 SQLite WAL 开箱即用，所有 ORM 模型与 Alembic 迁移严禁使用 SQLite 专有方言，确保改一行 `LOTMI_DATABASE_URL` 即可无缝切换 PostgreSQL。表结构变更必须新增 Alembic 迁移。
 - **异步同步与短事务**：长耗时同步必须在后台异步任务中执行，按天短事务提交，严禁在外部 HTTP 请求期间持有 SQLite 写锁。
 - **OpenAPI 强契约**：修改任意后端路由或 Pydantic Schema 后，必须运行 `.\scripts\sync-api.ps1` 自动更新 `frontend/src/shared/api/schema.d.ts`；禁止在页面手写重复响应类型或绕过 `apiClient` 拼 URL（文件上传/下载除外）。
-- **UI 纪律**：统一采用 Tailwind CSS v4 + `src/shared/ui/` 自托管组件 + TanStack Table + React Router（筛选条件同步 URL Query）。保持高信息密度、克制浅色金融工作台风格，禁止引入全局样式覆盖链。
+- **UI 纪律（防跑偏红线）**：严格遵守 `docs/设计规范.md`（Mercury / Ramp 现代财税工作室风格：暖纸灰 `#F6F6F3` + 纯白卡片 + 纯炭黑 `#18181B` 主色）。复杂日期/下拉/分段控件统一使用 Ant Design 6（通过 `frontend/src/app/theme.ts` 统一 Token），表格使用 TanStack Table，所有页面必须套用 `src/shared/ui/PageLayout.tsx` 与三种标准骨架之一，禁止在业务页面手写零散色值或全局 CSS 覆盖链。
 
 ## 6. 提交前标准检查清单
 

@@ -18,6 +18,7 @@ import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
 import { Input, Select } from '@/shared/ui/Fields';
 import { Drawer, Modal } from '@/shared/ui/Overlay';
+import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
 
 type StoreItem = components['schemas']['StoreResponse'];
 
@@ -240,32 +241,20 @@ export function StoresPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">店铺与同步中心</h1>
-          <p className="text-xs text-slate-500">
-            维护 Lotmi 店铺 API 凭据与自定义 Endpoint，监控 2026 API Key 有效期预警并执行「同步并补全」。
-          </p>
-        </div>
-        {isAdmin ? (
+    <PageLayout
+      title="店铺与同步中心"
+      subtitle="维护 Lotmi 店铺 API 凭据与自定义 Endpoint · 监控 2026 API Key 有效期预警并执行后台异步「同步并补全」"
+      actions={
+        isAdmin ? (
           <Button onClick={openCreate}>
             <Plus className="h-3.5 w-3.5" />
             新增店铺
           </Button>
-        ) : null}
-      </div>
-
+        ) : null
+      }
+    >
       {notice ? (
-        <div
-          className={`rounded-md border px-3 py-2 text-xs ${
-            notice.tone === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
-        >
-          {notice.text}
-        </div>
+        <NoticeBanner tone={notice.tone === 'ok' ? 'emerald' : 'rose'}>{notice.text}</NoticeBanner>
       ) : null}
 
       <div className="grid gap-3 md:grid-cols-2">
@@ -562,6 +551,6 @@ export function StoresPage() {
           )}
         </div>
       </Modal>
-    </div>
+    </PageLayout>
   );
 }

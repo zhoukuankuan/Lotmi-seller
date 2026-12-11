@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ColumnDef } from '@tanstack/react-table';
+import { Segmented } from 'antd';
 import { Plus, Upload } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -11,6 +12,7 @@ import { Button } from '@/shared/ui/Button';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Input, Select } from '@/shared/ui/Fields';
 import { Modal } from '@/shared/ui/Overlay';
+import { FilterBar, NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
 
 type RateRow = components['schemas']['RateResponse'];
 
@@ -101,16 +103,12 @@ export function RatesPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">汇率管理</h1>
-          <p className="text-xs text-slate-500">
-            报价方向统一为「1 单位所选币种 = 多少 RUB」。区分 GOODS（销售）、SERVICES（服务与广告）及 PAYOUT（实付）。
-          </p>
-        </div>
-        {canWrite ? (
-          <div className="flex items-center gap-2">
+    <PageLayout
+      title="回款与汇率管理"
+      subtitle="报价方向统一为「1 单位所选币种 = 多少 RUB」· 区分 GOODS（商品销售）、SERVICES（费用/广告）与 PAYOUT（实付）"
+      actions={
+        canWrite ? (
+          <>
             <Button variant="secondary" onClick={() => setImportOpen(true)}>
               <Upload className="h-3.5 w-3.5" />
               批量导入 CSV / XLSX
@@ -119,33 +117,31 @@ export function RatesPage() {
               <Plus className="h-3.5 w-3.5" />
               手工补录
             </Button>
-          </div>
-        ) : null}
-      </div>
+          </>
+        ) : null
+      }
+    >
+      {feedback ? <NoticeBanner tone="neutral">{feedback}</NoticeBanner> : null}
 
-      {feedback ? (
-        <div className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
-          {feedback}
-        </div>
-      ) : null}
-
-      <div className="flex items-center gap-2 rounded-lg border border-slate-200/90 bg-white p-2.5 shadow-2xs">
-        <Select
+      <FilterBar>
+        <Segmented
           value={purpose}
-          onChange={(e) => {
+          onChange={(v) => {
             const next = new URLSearchParams(params);
-            if (!e.target.value) next.delete('purpose');
-            else next.set('purpose', e.target.value);
+            const val = String(v);
+            if (!val) next.delete('purpose');
+            else next.set('purpose', val);
             next.delete('page');
             setParams(next, { replace: true });
           }}
-        >
-          <option value="">全部用途</option>
-          <option value="GOODS">GOODS（商品销售）</option>
-          <option value="SERVICES">SERVICES（服务/广告）</option>
-          <option value="PAYOUT">PAYOUT（实付汇率）</option>
-        </Select>
-      </div>
+          options={[
+            { label: '全部用途', value: '' },
+            { label: 'GOODS 销售', value: 'GOODS' },
+            { label: 'SERVICES 服务', value: 'SERVICES' },
+            { label: 'PAYOUT 实付', value: 'PAYOUT' },
+          ]}
+        />
+      </FilterBar>
 
       <DataTable
         columns={columns}
@@ -228,6 +224,6 @@ export function RatesPage() {
           </Button>
         </form>
       </Modal>
-    </div>
+    </PageLayout>
   );
 }

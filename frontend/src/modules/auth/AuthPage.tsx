@@ -1,4 +1,3 @@
-import { ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import { Button } from '@/shared/ui/Button';
@@ -43,23 +42,23 @@ export function AuthPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <Card className="w-full max-w-sm p-6 shadow-md">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <ShieldCheck className="h-5 w-5" />
+    <div className="flex min-h-screen items-center justify-center bg-[#F6F6F3] px-4">
+      <Card className="w-full max-w-sm p-7 shadow-[0_12px_40px_-16px_rgba(24,24,27,0.14)]">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#18181B] text-sm font-bold text-white">
+            L
           </div>
           <div>
-            <h1 className="text-base font-semibold text-slate-900">Lotmi 控制台</h1>
-            <p className="text-xs text-slate-500">
-              {needsSetup ? '首次启动：创建初始管理员账号' : '登录多店铺经营与利润工作台'}
+            <h1 className="text-base font-semibold tracking-tight text-[#18181B]">Lotmi 财税工作台</h1>
+            <p className="text-xs text-[#8C877E]">
+              {needsSetup ? '首次启动：创建初始管理员账号' : '登录多店铺经营与利润控制台'}
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">用户名</label>
+            <label className="mb-1.5 block text-xs font-medium text-[#57534E]">用户名</label>
             <Input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -71,7 +70,7 @@ export function AuthPage() {
 
           {needsSetup ? (
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">显示名称</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#57534E]">显示名称</label>
               <Input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
@@ -82,7 +81,7 @@ export function AuthPage() {
           ) : null}
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">密码（可留空）</label>
+            <label className="mb-1.5 block text-xs font-medium text-[#57534E]">密码（可留空）</label>
             <Input
               type="password"
               value={password}
@@ -92,13 +91,13 @@ export function AuthPage() {
           </div>
 
           {errorMsg ? (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div className="rounded-[7px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {errorMsg}
             </div>
           ) : null}
 
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? '提交中…' : needsSetup ? '创建管理员并进入系统' : '登录'}
+          <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+            {submitting ? '提交中…' : needsSetup ? '创建管理员并进入工作台' : '进入工作台'}
           </Button>
         </form>
       </Card>

@@ -35,16 +35,16 @@ export function DataTable<TData>({
   const totalPages = pageSize && total !== undefined ? Math.max(1, Math.ceil(total / pageSize)) : 1;
 
   return (
-    <div className="rounded-lg border border-slate-200/90 bg-white shadow-2xs overflow-hidden">
+    <div className="rounded-[10px] border border-[#E6E5E0] bg-white shadow-[0_1px_2px_rgba(24,24,27,0.03)] overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id} className="border-b border-slate-200 bg-slate-50/80">
+              <tr key={hg.id} className="border-b border-[#E6E5E0] bg-[#FAF9F6]">
                 {hg.headers.map((header) => (
                   <th
                     key={header.id}
-                    className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap"
+                    className="px-4 py-2.5 text-[11px] font-medium tracking-wide text-[#8C877E] whitespace-nowrap"
                   >
                     {header.isPlaceholder
                       ? null
@@ -54,24 +54,24 @@ export function DataTable<TData>({
               </tr>
             ))}
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#EFECE6]">
             {loading && data.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-10 text-center text-xs text-slate-400">
-                  正在加载数据…
+                <td colSpan={columns.length} className="px-4 py-12 text-center text-xs text-[#8C877E]">
+                  正在读取账务数据…
                 </td>
               </tr>
             ) : data.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-10 text-center text-xs text-slate-400">
+                <td colSpan={columns.length} className="px-4 py-12 text-center text-xs text-[#8C877E]">
                   {emptyText}
                 </td>
               </tr>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
+                <tr key={row.id} className="hover:bg-[#FAF9F6] transition-colors">
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3 py-2.5 align-middle text-slate-700">
+                    <td key={cell.id} className="px-4 py-3 align-middle text-[#18181B]">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
@@ -83,7 +83,7 @@ export function DataTable<TData>({
       </div>
 
       {page !== undefined && pageSize !== undefined && total !== undefined && onPageChange ? (
-        <div className="flex items-center justify-between border-t border-slate-200/80 bg-slate-50/50 px-3 py-2 text-xs text-slate-500">
+        <div className="flex items-center justify-between border-t border-[#EFECE6] bg-[#FAF9F6]/70 px-4 py-2.5 text-xs text-[#57534E]">
           <span className="tabular-nums">
             共 {total} 条 · 第 {page} / {totalPages} 页
           </span>

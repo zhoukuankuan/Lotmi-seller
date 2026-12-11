@@ -3,14 +3,15 @@ import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '@/shared/utils/cn';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none whitespace-nowrap',
+  'inline-flex items-center justify-center gap-1.5 rounded-[7px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 disabled:pointer-events-none disabled:opacity-45 cursor-pointer select-none whitespace-nowrap',
   {
     variants: {
       variant: {
-        primary: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs',
-        secondary: 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs',
-        ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-        danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-xs',
+        primary: 'bg-[#18181B] text-white hover:bg-[#27272A] shadow-[0_1px_2px_rgba(24,24,27,0.12)]',
+        secondary:
+          'bg-white text-[#18181B] border border-[#E6E5E0] hover:bg-[#FAF9F6] hover:border-[#D6D3CD] shadow-[0_1px_1px_rgba(24,24,27,0.03)]',
+        ghost: 'text-[#57534E] hover:bg-[#EFECE6]/70 hover:text-[#18181B]',
+        danger: 'bg-[#BE123C] text-white hover:bg-[#9F1239] shadow-[0_1px_2px_rgba(190,18,60,0.16)]',
       },
       size: {
         sm: 'h-7 px-2.5 text-xs',

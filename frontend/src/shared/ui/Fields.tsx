@@ -5,7 +5,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        'h-[34px] w-full rounded-md border border-slate-200 bg-white px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-400',
+        'h-[34px] w-full rounded-[7px] border border-[#E6E5E0] bg-white px-2.5 text-[13px] text-[#18181B] placeholder:text-[#A8A29E] transition-colors focus:border-[#18181B] focus:outline-none focus:ring-2 focus:ring-zinc-900/8 disabled:bg-[#F6F6F3] disabled:text-[#8C877E]',
         className,
       )}
       {...props}
@@ -17,7 +17,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   return (
     <select
       className={cn(
-        'h-[34px] rounded-md border border-slate-200 bg-white px-2.5 text-[13px] text-slate-900 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50',
+        'h-[34px] rounded-[7px] border border-[#E6E5E0] bg-white px-2.5 text-[13px] text-[#18181B] transition-colors focus:border-[#18181B] focus:outline-none focus:ring-2 focus:ring-zinc-900/8 disabled:bg-[#F6F6F3]',
         className,
       )}
       {...props}

@@ -2,19 +2,47 @@
 
 @layer base {
   :root {
-    --font-sans: "Inter", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-    --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    --lotmi-canvas: #f6f6f3;
+    --lotmi-surface: #ffffff;
+    --lotmi-subtle: #efece6;
+    --lotmi-border: #e6e5e0;
+    --lotmi-ink: #18181b;
+    --lotmi-ink-secondary: #57534e;
+    --lotmi-ink-muted: #8c877e;
+    --font-sans: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   }
 
   body {
     font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.5;
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: var(--lotmi-ink);
+    background-color: var(--lotmi-canvas);
+    -webkit-font-smoothing: antialiased;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes lotmiFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lotmi-enter {
+  animation: lotmiFadeUp 0.22s ease-out both;
 }

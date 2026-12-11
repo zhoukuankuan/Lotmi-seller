@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ColumnDef } from '@tanstack/react-table';
+import { Select as AntSelect } from 'antd';
 import { ArrowLeft, CheckCircle2, Download, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -10,8 +11,9 @@ import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters'
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { DataTable } from '@/shared/ui/DataTable';
-import { Input, Select } from '@/shared/ui/Fields';
+import { Input } from '@/shared/ui/Fields';
 import { Drawer } from '@/shared/ui/Overlay';
+import { FilterBar, PageLayout } from '@/shared/ui/PageLayout';
 import { formatMoney } from '@/shared/utils/cn';
 
 type SkuRow = components['schemas']['SkuCatalogItemResponse'];
@@ -223,25 +225,24 @@ export function CostsPage() {
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">商品采购成本</h1>
-          <p className="text-xs text-slate-500">
-            按店铺 + SKU + 生效日期管理采购成本版本。首次录入留空生效日将自动从最早发货日生效并重算历史订单。
-          </p>
-        </div>
-        <a href={storeId ? `/api/costs/export.xlsx?store_id=${encodeURIComponent(storeId)}` : '/api/costs/export.xlsx'} download>
+    <PageLayout
+      title="SKU 采购成本"
+      subtitle="按店铺 + SKU + 生效日期管理采购成本版本 · 首次录入留空生效日自动覆盖最早发货日并重算关联订单"
+      actions={
+        <a
+          href={storeId ? `/api/costs/export.xlsx?store_id=${encodeURIComponent(storeId)}` : '/api/costs/export.xlsx'}
+          download
+        >
           <Button variant="secondary">
             <Download className="h-3.5 w-3.5" />
             导出成本 Excel
           </Button>
         </a>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/90 bg-white p-2.5 shadow-2xs">
+      }
+    >
+      <FilterBar>
         <div className="relative w-60">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#8C877E]" />
           <Input
             className="pl-8"
             placeholder="搜索 SKU / Offer ID / 商品名"
@@ -249,24 +250,26 @@ export function CostsPage() {
             onChange={(e) => updateParam({ q: e.target.value })}
           />
         </div>
-        <Select value={storeId} onChange={(e) => setStoreId(e.target.value)}>
-          <option value="">全部店铺</option>
-          {(storesQuery.data ?? []).map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </Select>
-        <label className="flex items-center gap-1.5 px-2 text-xs text-slate-700 cursor-pointer">
+        <AntSelect
+          showSearch
+          allowClear
+          placeholder="全部店铺"
+          value={storeId || undefined}
+          onChange={(v) => setStoreId(v || '')}
+          style={{ minWidth: 168 }}
+          optionFilterProp="label"
+          options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+        />
+        <label className="flex items-center gap-1.5 px-2 text-xs text-[#57534E] cursor-pointer">
           <input
             type="checkbox"
             checked={missingOnly}
             onChange={(e) => updateParam({ missing_only: e.target.checked ? 'true' : null })}
-            className="rounded border-slate-300 text-indigo-600"
+            className="rounded border-[#D6D3CD] accent-[#18181B]"
           />
           仅看缺成本 SKU
         </label>
-      </div>
+      </FilterBar>
 
       <DataTable
         columns={columns}
@@ -390,6 +393,6 @@ export function CostsPage() {
           </div>
         </div>
       </Drawer>
-    </div>
+    </PageLayout>
   );
 }

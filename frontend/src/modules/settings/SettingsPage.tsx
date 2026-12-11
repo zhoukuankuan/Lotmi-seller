@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Segmented } from 'antd';
 import { Pencil, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
@@ -9,6 +10,7 @@ import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
 import { Input, Select } from '@/shared/ui/Fields';
 import { Modal } from '@/shared/ui/Overlay';
+import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
 
 type FeeRuleItem = components['schemas']['FeeRuleResponse'];
 type UserItem = components['schemas']['UserResponse'];
@@ -223,42 +225,35 @@ export function SettingsPage() {
   const storeMap = new Map((storesQuery.data ?? []).map((s) => [s.id, s.name]));
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight text-slate-900">费率规则与权限设置</h1>
-        <p className="text-xs text-slate-500">
-          管理可配置在途费率估算规则（修改后自动重算关联订单），以及管理员 / 财务 / 只读团队账号。
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-        <div className="flex items-center gap-2">
-          <Button variant={tab === 'rules' ? 'primary' : 'ghost'} size="sm" onClick={() => setTab('rules')}>
-            可配置费率规则引擎
-          </Button>
-          {isAdmin ? (
-            <Button variant={tab === 'users' ? 'primary' : 'ghost'} size="sm" onClick={() => setTab('users')}>
-              用户与角色权限
-            </Button>
-          ) : null}
-        </div>
-        {tab === 'rules' && canWriteRules ? (
-          <Button size="sm" onClick={openCreateRule}>
+    <PageLayout
+      title="费率规则与权限设置"
+      subtitle="管理可配置在途费率估算规则（修改后自动重算关联订单），以及管理员 / 财务 / 只读团队账号"
+      actions={
+        tab === 'rules' && canWriteRules ? (
+          <Button onClick={openCreateRule}>
             <Plus className="h-3.5 w-3.5" />
             新增费率规则
           </Button>
-        ) : null}
-        {tab === 'users' && isAdmin ? (
-          <Button size="sm" onClick={openCreateUser}>
+        ) : tab === 'users' && isAdmin ? (
+          <Button onClick={openCreateUser}>
             <Plus className="h-3.5 w-3.5" />
             新建成员账号
           </Button>
-        ) : null}
+        ) : null
+      }
+    >
+      <div className="flex items-center justify-between">
+        <Segmented
+          value={tab}
+          onChange={(v) => setTab(v as 'rules' | 'users')}
+          options={[
+            { label: '可配置费率规则引擎', value: 'rules' },
+            ...(isAdmin ? [{ label: '用户与角色权限', value: 'users' as const }] : []),
+          ]}
+        />
       </div>
 
-      {msg ? (
-        <div className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">{msg}</div>
-      ) : null}
+      {msg ? <NoticeBanner tone="neutral">{msg}</NoticeBanner> : null}
 
       {tab === 'rules' ? (
         <Card className="divide-y divide-slate-100">
@@ -494,6 +489,6 @@ export function SettingsPage() {
           </Button>
         </form>
       </Modal>
-    </div>
+    </PageLayout>
   );
 }

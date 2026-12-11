@@ -1,6 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ConfigProvider } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/app/layout/AppShell';
+import { lotmiAntdTheme } from '@/app/theme';
 import { AuthProvider, useAuth } from '@/modules/auth/AuthContext';
 import { AuthPage } from '@/modules/auth/AuthPage';
 import { CostsPage } from '@/modules/costs/CostsPage';
@@ -9,6 +14,8 @@ import { RatesPage } from '@/modules/rates/RatesPage';
 import { SettingsPage } from '@/modules/settings/SettingsPage';
 import { StoresPage } from '@/modules/stores/StoresPage';
 import { PhasePlaceholderPage } from '@/shared/ui/PhasePlaceholderPage';
+
+dayjs.locale('zh-cn');
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,8 +31,8 @@ function AuthedApp() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-xs text-slate-500">
-        正在连接 Lotmi 服务端…
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F6F3] text-xs text-[#8C877E]">
+        正在连接 Lotmi 财税工作台…
       </div>
     );
   }
@@ -69,7 +76,7 @@ function AuthedApp() {
             <PhasePlaceholderPage
               title="财务结算中心"
               phase={2}
-              description="Phase 2 将按三层解耦架构上线：结构化应计明细账、现金流恒等式校验、独立正式月报 Diff、加权平均实付汇率与独立 COGS 成本凭证。"
+              description="Phase 2 将按三层解耦架构上线：结构化应计明细账、现金流恒等式校验、独立正式月报 Diff、加权平均实付汇率、独立 COGS 成本凭证与月度关账锁。"
             />
           }
         />
@@ -99,7 +106,7 @@ function AuthedApp() {
             <PhasePlaceholderPage
               title="价格计算器与物流资费"
               phase={3}
-              description="Phase 3 将提供跨境运费、广告空间与目标净利测算、历史记录行内校准与物流资费库。"
+              description="Phase 3 将提供体积重/抛重对比实重、促销防亏底价、关联 SKU 近 30 天实测毛利率对照与物流资费库。"
             />
           }
         />
@@ -111,12 +118,14 @@ function AuthedApp() {
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AuthProvider>
-          <AuthedApp />
-        </AuthProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ConfigProvider locale={zhCN} theme={lotmiAntdTheme}>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AuthProvider>
+            <AuthedApp />
+          </AuthProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ConfigProvider>
   );
 }

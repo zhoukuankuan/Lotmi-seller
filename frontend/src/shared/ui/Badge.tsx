@@ -7,11 +7,11 @@ const badgeVariants = cva(
   {
     variants: {
       tone: {
-        neutral: 'bg-slate-50 text-slate-600 ring-slate-200/80',
-        blue: 'bg-indigo-50 text-indigo-700 ring-indigo-200/80',
-        emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-200/80',
-        amber: 'bg-amber-50 text-amber-700 ring-amber-200/80',
-        rose: 'bg-rose-50 text-rose-700 ring-rose-200/80',
+        neutral: 'bg-[#F6F6F3] text-[#57534E] ring-[#E6E5E0]',
+        blue: 'bg-[#F4F4F5] text-[#18181B] ring-[#D4D4D8]',
+        emerald: 'bg-emerald-50/90 text-emerald-800 ring-emerald-200/80',
+        amber: 'bg-amber-50/90 text-amber-800 ring-amber-200/80',
+        rose: 'bg-rose-50/90 text-rose-800 ring-rose-200/80',
       },
     },
     defaultVariants: {
