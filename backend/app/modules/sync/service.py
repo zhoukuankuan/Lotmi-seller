@@ -1,3 +1,5 @@
+import base64
+import gzip
 import hashlib
 import json
 from datetime import date, timedelta
@@ -27,8 +29,23 @@ def archive_raw_document(
     payload_text: str,
     business_day: date | None = None,
 ) -> RawPlatformDocument:
-    """Layer 1 append-only evidence archive."""
-    digest = hashlib.sha256(payload_text.encode("utf-8")).hexdigest()
+    """Layer 1 append-only evidence archive with SHA-256 deduplication and gzip compression."""
+    raw_bytes = payload_text.encode("utf-8")
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+
+    # Deduplicate identical snapshots for the same store/doc_type/day to prevent DB bloat
+    existing = db.scalar(
+        select(RawPlatformDocument).where(
+            RawPlatformDocument.store_id == store_id,
+            RawPlatformDocument.doc_type == doc_type,
+            RawPlatformDocument.business_date == business_day,
+            RawPlatformDocument.content_sha256 == digest,
+        )
+    )
+    if existing:
+        return existing
+
+    compressed_b64 = base64.b64encode(gzip.compress(raw_bytes, compresslevel=6)).decode("ascii")
     doc = RawPlatformDocument(
         store_id=store_id,
         sync_run_id=sync_run_id,
@@ -36,10 +53,18 @@ def archive_raw_document(
         source_endpoint=source_endpoint,
         business_date=business_day,
         content_sha256=digest,
-        payload_text=payload_text,
+        is_compressed=True,
+        payload_text=compressed_b64,
     )
     db.add(doc)
     return doc
+
+
+def read_raw_document_text(doc: RawPlatformDocument) -> str:
+    """Decompress Layer 1 raw document transparently."""
+    if doc.is_compressed:
+        return gzip.decompress(base64.b64decode(doc.payload_text.encode("ascii"))).decode("utf-8")
+    return doc.payload_text
 
 
 def _record_day_state(
@@ -174,7 +199,8 @@ def upsert_posting(db: Session, store: Store, raw: dict, ftype: FulfillmentType)
         order.delivered_date = business_date(delivered_at, store.timezone)
         order.delivery_evidence_source = "platform_api"
     order.gross_sales_original = gross
-    order.raw_payload_json = json.dumps(raw, ensure_ascii=False)
+    # Raw JSON is archived once in Layer 1 (raw_platform_documents); avoid duplicating per-row bloat.
+    order.raw_payload_json = None
 
     if parsed_items:
         order.items.clear()
@@ -239,7 +265,6 @@ def upsert_accrual_record(
 
     inserted = 0
     touched_postings: set[str] = set()
-    raw_json = json.dumps(raw, ensure_ascii=False)
 
     for comp_key, money_obj, type_id, fallback_cat in components:
         amt, curr = _extract_money(money_obj)
@@ -272,7 +297,7 @@ def upsert_accrual_record(
                 is_store_level=is_store_level or (posting_num is None),
                 currency=curr,
                 amount_original=amt,
-                raw_payload_json=raw_json,
+                raw_payload_json=None,
             )
         )
         inserted += 1

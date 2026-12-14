@@ -5,7 +5,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from openpyxl import Workbook
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
@@ -111,28 +111,53 @@ def list_ledger_entries(
         date_to=date_to,
         q=q,
     )
-    total = db.scalar(select(func.count()).select_from(filtered.subquery())) or 0
-    all_rows = db.scalars(filtered).all()
-
-    inflow = outflow = op_exp = purchase_pay = reserve_in = Decimal("0")
-    for e in all_rows:
-        amt = Decimal(e.amount_cny)
-        if e.direction == LedgerDirection.inflow:
-            inflow += amt
-            if e.entry_type == LedgerEntryType.reserve_transfer:
-                reserve_in += amt
-            elif e.entry_type == LedgerEntryType.operating_expense:
-                op_exp -= amt
-            elif e.entry_type == LedgerEntryType.purchase_payment:
-                purchase_pay -= amt
-        else:
-            outflow += amt
-            if e.entry_type == LedgerEntryType.operating_expense:
-                op_exp += amt
-            elif e.entry_type == LedgerEntryType.purchase_payment:
-                purchase_pay += amt
-            elif e.entry_type == LedgerEntryType.reserve_transfer:
-                reserve_in -= amt
+    # Push summary aggregation down to SQL and net reversals cleanly across all categories
+    signed_outflow = case(
+        (CashLedgerEntry.direction == LedgerDirection.outflow, CashLedgerEntry.amount_cny),
+        else_=-CashLedgerEntry.amount_cny,
+    )
+    signed_inflow = case(
+        (CashLedgerEntry.direction == LedgerDirection.inflow, CashLedgerEntry.amount_cny),
+        else_=-CashLedgerEntry.amount_cny,
+    )
+    agg_stmt = _apply_filters(
+        select(
+            func.count(CashLedgerEntry.id),
+            func.coalesce(
+                func.sum(case((CashLedgerEntry.direction == LedgerDirection.inflow, CashLedgerEntry.amount_cny), else_=Decimal("0"))),
+                Decimal("0"),
+            ),
+            func.coalesce(
+                func.sum(case((CashLedgerEntry.direction == LedgerDirection.outflow, CashLedgerEntry.amount_cny), else_=Decimal("0"))),
+                Decimal("0"),
+            ),
+            func.coalesce(
+                func.sum(case((CashLedgerEntry.entry_type == LedgerEntryType.operating_expense, signed_outflow), else_=Decimal("0"))),
+                Decimal("0"),
+            ),
+            func.coalesce(
+                func.sum(case((CashLedgerEntry.entry_type == LedgerEntryType.purchase_payment, signed_outflow), else_=Decimal("0"))),
+                Decimal("0"),
+            ),
+            func.coalesce(
+                func.sum(case((CashLedgerEntry.entry_type == LedgerEntryType.reserve_transfer, signed_inflow), else_=Decimal("0"))),
+                Decimal("0"),
+            ),
+        ),
+        store_id=store_id,
+        direction=direction,
+        entry_type=entry_type,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+    )
+    total_cnt, inflow, outflow, op_exp, purchase_pay, reserve_in = db.execute(agg_stmt).one()
+    total = int(total_cnt or 0)
+    inflow = Decimal(inflow or 0)
+    outflow = Decimal(outflow or 0)
+    op_exp = Decimal(op_exp or 0)
+    purchase_pay = Decimal(purchase_pay or 0)
+    reserve_in = Decimal(reserve_in or 0)
 
     paged = db.scalars(
         filtered.order_by(CashLedgerEntry.business_date.desc(), CashLedgerEntry.created_at.desc())

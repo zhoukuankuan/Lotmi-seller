@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -32,7 +32,12 @@ class CompletenessStatus(str, enum.Enum):
 
 class Order(Base):
     __tablename__ = "orders"
-    __table_args__ = (UniqueConstraint("store_id", "posting_number", name="uq_order_store_posting"),)
+    __table_args__ = (
+        UniqueConstraint("store_id", "posting_number", name="uq_order_store_posting"),
+        Index("ix_orders_store_ordered_date", "store_id", "ordered_date"),
+        Index("ix_orders_store_shipped_date", "store_id", "shipped_date"),
+        Index("ix_orders_store_delivered_date", "store_id", "delivered_date"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     store_id: Mapped[str] = mapped_column(String(36), ForeignKey("stores.id"), nullable=False, index=True)
@@ -89,7 +94,11 @@ class OrderItem(Base):
 
 class FinanceTransaction(Base):
     __tablename__ = "finance_transactions"
-    __table_args__ = (UniqueConstraint("store_id", "external_id", name="uq_ft_store_external"),)
+    __table_args__ = (
+        UniqueConstraint("store_id", "external_id", name="uq_ft_store_external"),
+        Index("ix_ft_store_accrual_date", "store_id", "accrual_date"),
+        Index("ix_ft_store_posting", "store_id", "posting_number"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     store_id: Mapped[str] = mapped_column(String(36), ForeignKey("stores.id"), nullable=False, index=True)

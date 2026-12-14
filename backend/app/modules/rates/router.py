@@ -10,8 +10,7 @@ from app.core.exceptions import AppError
 from app.core.schemas import PaginatedResponse
 from app.modules.auth.deps import Actor, get_current_actor, require_roles
 from app.modules.auth.models import UserRole
-from app.modules.orders.models import Order
-from app.modules.orders.profit_engine import compute_order_profit
+from app.modules.orders.profit_engine import recompute_orders_incremental
 
 from .models import ExchangeRate, RatePurpose
 from .schemas import RateImportResponse, RateResponse, RateUpsertRequest
@@ -77,8 +76,7 @@ def create_or_update_rate(
         source="manual",
     )
     db.flush()
-    for o in db.scalars(select(Order)).all():
-        compute_order_profit(db, o)
+    recompute_orders_incremental(db, date_from=body.rate_date)
     record_audit(
         db,
         actor=actor,
@@ -124,8 +122,7 @@ async def import_rates(
             else:
                 updated += 1
     db.flush()
-    for o in db.scalars(select(Order)).all():
-        compute_order_profit(db, o)
+    recompute_orders_incremental(db, date_from=min(dt for dt, _ in pairs))
     record_audit(
         db,
         actor=actor,

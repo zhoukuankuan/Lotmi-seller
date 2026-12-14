@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -60,6 +60,9 @@ class RawPlatformDocument(Base):
     """Layer 1: Append-only immutable raw platform evidence (postings, accruals, delivery CSV, statements)."""
 
     __tablename__ = "raw_platform_documents"
+    __table_args__ = (
+        Index("ix_raw_doc_dedup", "store_id", "doc_type", "business_date", "content_sha256"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     store_id: Mapped[str] = mapped_column(String(36), ForeignKey("stores.id"), nullable=False, index=True)
@@ -69,5 +72,6 @@ class RawPlatformDocument(Base):
     source_endpoint: Mapped[str] = mapped_column(String(160), nullable=False)
     business_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    is_compressed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     payload_text: Mapped[str] = mapped_column(Text, nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

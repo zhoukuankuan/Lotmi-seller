@@ -278,3 +278,38 @@ def test_phase2_settlement_cogs_period_lock_ledger_and_dashboard(client_and_db):
     sku_res = client.get(f"/api/dashboard/sku-economics?store_id={store_id}", headers=headers).json()
     assert sku_res["total_skus"] == 2
     assert sku_res["high_return_sku_count"] == 1
+
+    # 10. Ledger SQL summary properly nets reversed purchase_payment to 0.00
+    ledger_sum = client.get(f"/api/ledger?store_id={store_id}", headers=headers).json()["summary"]
+    assert ledger_sum["purchase_payment_cny"] == "0.00"
+    assert ledger_sum["operating_expense_cny"] == "10.00"
+    assert ledger_sum["net_balance_cny"] == "-10.00"
+
+    # 11. Layer 1 raw document gzip compression + SHA-256 deduplication
+    from app.modules.sync.service import archive_raw_document, read_raw_document_text
+
+    with SessionMaker() as db:
+        big_payload = '{"postings": [' + ','.join(['{"id": 1, "name": "Lotmi Item"}'] * 100) + ']}'
+        d1 = archive_raw_document(
+            db,
+            store_id=store_id,
+            sync_run_id=None,
+            doc_type="fbs_postings",
+            source_endpoint="/v4/posting/fbs/list",
+            payload_text=big_payload,
+            business_day=date(2026, 12, 10),
+        )
+        db.flush()
+        d2 = archive_raw_document(
+            db,
+            store_id=store_id,
+            sync_run_id=None,
+            doc_type="fbs_postings",
+            source_endpoint="/v4/posting/fbs/list",
+            payload_text=big_payload,
+            business_day=date(2026, 12, 10),
+        )
+        assert d1.id == d2.id
+        assert d1.is_compressed is True
+        assert len(d1.payload_text) < len(big_payload) * 0.3
+        assert read_raw_document_text(d1) == big_payload

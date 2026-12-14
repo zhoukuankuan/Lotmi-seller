@@ -1,23 +1,33 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { keepPreviousData, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/app/layout/AppShell';
 import { lotmiAntdTheme } from '@/app/theme';
 import { AuthProvider, useAuth } from '@/modules/auth/AuthContext';
 import { AuthPage } from '@/modules/auth/AuthPage';
-import { CostsPage } from '@/modules/costs/CostsPage';
-import { DashboardPage } from '@/modules/dashboard/DashboardPage';
-import { SkuEconomicsPage } from '@/modules/dashboard/SkuEconomicsPage';
-import { LedgerPage } from '@/modules/ledger/LedgerPage';
-import { OrdersPage } from '@/modules/orders/OrdersPage';
-import { RatesPage } from '@/modules/rates/RatesPage';
-import { SettingsPage } from '@/modules/settings/SettingsPage';
-import { SettlementPage } from '@/modules/settlement/SettlementPage';
-import { StoresPage } from '@/modules/stores/StoresPage';
 import { PhasePlaceholderPage } from '@/shared/ui/PhasePlaceholderPage';
+
+const DashboardPage = lazy(() =>
+  import('@/modules/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const SkuEconomicsPage = lazy(() =>
+  import('@/modules/dashboard/SkuEconomicsPage').then((m) => ({ default: m.SkuEconomicsPage })),
+);
+const OrdersPage = lazy(() => import('@/modules/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const CostsPage = lazy(() => import('@/modules/costs/CostsPage').then((m) => ({ default: m.CostsPage })));
+const SettlementPage = lazy(() =>
+  import('@/modules/settlement/SettlementPage').then((m) => ({ default: m.SettlementPage })),
+);
+const LedgerPage = lazy(() => import('@/modules/ledger/LedgerPage').then((m) => ({ default: m.LedgerPage })));
+const RatesPage = lazy(() => import('@/modules/rates/RatesPage').then((m) => ({ default: m.RatesPage })));
+const StoresPage = lazy(() => import('@/modules/stores/StoresPage').then((m) => ({ default: m.StoresPage })));
+const SettingsPage = lazy(() =>
+  import('@/modules/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 dayjs.locale('zh-cn');
 
@@ -26,9 +36,19 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: false,
       retry: 1,
+      staleTime: 15_000,
+      placeholderData: keepPreviousData,
     },
   },
 });
+
+function PageLoadingFallback() {
+  return (
+    <div className="flex min-h-[260px] items-center justify-center text-xs text-[#8C877E]">
+      正在加载页面模块…
+    </div>
+  );
+}
 
 function AuthedApp() {
   const { loading, authenticated } = useAuth();
@@ -47,39 +67,41 @@ function AuthedApp() {
 
   return (
     <AppShell>
-      <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/sku-economics" element={<SkuEconomicsPage />} />
-        <Route path="/orders" element={<OrdersPage />} />
-        <Route path="/costs" element={<CostsPage />} />
-        <Route path="/settlement" element={<SettlementPage />} />
-        <Route path="/ledger" element={<LedgerPage />} />
-        <Route path="/rates" element={<RatesPage />} />
-        <Route path="/stores" element={<StoresPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route
-          path="/advertising"
-          element={
-            <PhasePlaceholderPage
-              title="广告投放管理"
-              phase={3}
-              description="Phase 3 将对接 Lotmi Performance API，提供近 7 日点击/归因成交/ROI 追踪与北京时间分钟级自动开关时段规则。"
-            />
-          }
-        />
-        <Route
-          path="/pricing"
-          element={
-            <PhasePlaceholderPage
-              title="价格计算器与物流资费"
-              phase={3}
-              description="Phase 3 将提供体积重/抛重对比实重、促销防亏底价、关联 SKU 近 30 天实测毛利率对照与物流资费库。"
-            />
-          }
-        />
-        <Route path="*" element={<Navigate to="/orders" replace />} />
-      </Routes>
+      <Suspense fallback={<PageLoadingFallback />}>
+        <Routes>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/sku-economics" element={<SkuEconomicsPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/costs" element={<CostsPage />} />
+          <Route path="/settlement" element={<SettlementPage />} />
+          <Route path="/ledger" element={<LedgerPage />} />
+          <Route path="/rates" element={<RatesPage />} />
+          <Route path="/stores" element={<StoresPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route
+            path="/advertising"
+            element={
+              <PhasePlaceholderPage
+                title="广告投放管理"
+                phase={3}
+                description="Phase 3 将对接 Lotmi Performance API，提供近 7 日点击/归因成交/ROI 追踪与北京时间分钟级自动开关时段规则。"
+              />
+            }
+          />
+          <Route
+            path="/pricing"
+            element={
+              <PhasePlaceholderPage
+                title="价格计算器与物流资费"
+                phase={3}
+                description="Phase 3 将提供体积重/抛重对比实重、促销防亏底价、关联 SKU 近 30 天实测毛利率对照与物流资费库。"
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </Suspense>
     </AppShell>
   );
 }

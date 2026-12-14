@@ -2,7 +2,7 @@ import json
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.decimal_utils import q_money
@@ -336,6 +336,27 @@ def recompute_orders_for_sku(db: Session, store_id: str, sku: str) -> int:
         .where(Order.store_id == store_id, OrderItem.sku == sku)
         .distinct()
     ).all()
+    for order in orders:
+        compute_order_profit(db, order)
+    return len(orders)
+
+
+def recompute_orders_incremental(
+    db: Session,
+    *,
+    store_id: str | None = None,
+    date_from: date | None = None,
+    batch_limit: int = 500,
+) -> int:
+    """Incrementally recompute only orders affected by a rate or fee-rule change."""
+    stmt = select(Order)
+    if store_id:
+        stmt = stmt.where(Order.store_id == store_id)
+    if date_from is not None:
+        ref_col = func.coalesce(Order.delivered_date, Order.shipped_date, Order.ordered_date)
+        stmt = stmt.where(ref_col >= date_from)
+
+    orders = db.scalars(stmt.order_by(Order.ordered_at.desc().nullslast()).limit(batch_limit)).all()
     for order in orders:
         compute_order_profit(db, order)
     return len(orders)

@@ -7,8 +7,7 @@ from app.core.database import get_db
 from app.core.exceptions import AppError
 from app.modules.auth.deps import Actor, get_current_actor, require_roles
 from app.modules.auth.models import UserRole
-from app.modules.orders.models import Order
-from app.modules.orders.profit_engine import compute_order_profit
+from app.modules.orders.profit_engine import recompute_orders_incremental
 
 from .models import FeeRule, FeeType
 from .schemas import FeeRuleCreateRequest, FeeRuleResponse, FeeRuleUpdateRequest
@@ -75,11 +74,7 @@ def create_fee_rule(
     )
     db.add(rule)
     db.flush()
-    stmt = select(Order)
-    if rule.store_id:
-        stmt = stmt.where(Order.store_id == rule.store_id)
-    for o in db.scalars(stmt).all():
-        compute_order_profit(db, o)
+    recompute_orders_incremental(db, store_id=rule.store_id, date_from=rule.effective_from)
     record_audit(
         db,
         actor=actor,
@@ -108,11 +103,7 @@ def update_fee_rule(
         if val is not None:
             setattr(rule, field, val.strip() if isinstance(val, str) else val)
     db.flush()
-    stmt = select(Order)
-    if rule.store_id:
-        stmt = stmt.where(Order.store_id == rule.store_id)
-    for o in db.scalars(stmt).all():
-        compute_order_profit(db, o)
+    recompute_orders_incremental(db, store_id=rule.store_id, date_from=rule.effective_from)
     record_audit(
         db,
         actor=actor,

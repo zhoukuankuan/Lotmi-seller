@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -147,30 +147,65 @@ def list_orders(
         market_country=market_country,
         q=q,
     )
-    total = db.scalar(select(func.count()).select_from(filtered.subquery())) or 0
-
-    all_for_summary = db.scalars(filtered).all()
-    complete_cnt = estimated_cnt = incomplete_cnt = 0
-    sum_sales = sum_fees = sum_cost = sum_profit = Decimal("0")
-    for o in all_for_summary:
-        s = o.profit_snapshot
-        if not s:
-            incomplete_cnt += 1
-            continue
-        if s.completeness_status == CompletenessStatus.complete_actual:
-            complete_cnt += 1
-        elif s.completeness_status == CompletenessStatus.estimated:
-            estimated_cnt += 1
-        else:
-            incomplete_cnt += 1
-        if s.gross_sales_cny is not None:
-            sum_sales += Decimal(s.gross_sales_cny)
-        if s.platform_fees_cny is not None:
-            sum_fees += Decimal(s.platform_fees_cny)
-        if s.purchase_cost_cny is not None:
-            sum_cost += Decimal(s.purchase_cost_cny)
-        if s.net_profit_cny is not None:
-            sum_profit += Decimal(s.net_profit_cny)
+    # Push summary aggregation down to SQL (avoids loading all Order + OrderItem ORM objects into RAM)
+    agg_stmt = _apply_order_filters(
+        select(
+            func.count(Order.id),
+            func.coalesce(
+                func.sum(case((OrderProfitSnapshot.completeness_status == CompletenessStatus.complete_actual, 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(case((OrderProfitSnapshot.completeness_status == CompletenessStatus.estimated, 1), else_=0)),
+                0,
+            ),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            or_(
+                                OrderProfitSnapshot.id.is_(None),
+                                OrderProfitSnapshot.completeness_status == CompletenessStatus.incomplete,
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+            func.coalesce(func.sum(OrderProfitSnapshot.gross_sales_cny), Decimal("0")),
+            func.coalesce(func.sum(OrderProfitSnapshot.platform_fees_cny), Decimal("0")),
+            func.coalesce(func.sum(OrderProfitSnapshot.purchase_cost_cny), Decimal("0")),
+            func.coalesce(func.sum(OrderProfitSnapshot.net_profit_cny), Decimal("0")),
+        ).select_from(Order).outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id),
+        store_id=store_id,
+        date_axis=date_axis,
+        date_from=date_from,
+        date_to=date_to,
+        lifecycle_stage=lifecycle_stage,
+        completeness_status=completeness_status,
+        market_country=market_country,
+        q=q,
+    )
+    (
+        total,
+        complete_cnt,
+        estimated_cnt,
+        incomplete_cnt,
+        sum_sales,
+        sum_fees,
+        sum_cost,
+        sum_profit,
+    ) = db.execute(agg_stmt).one()
+    total = int(total or 0)
+    complete_cnt = int(complete_cnt or 0)
+    estimated_cnt = int(estimated_cnt or 0)
+    incomplete_cnt = int(incomplete_cnt or 0)
+    sum_sales = Decimal(sum_sales or 0)
+    sum_fees = Decimal(sum_fees or 0)
+    sum_cost = Decimal(sum_cost or 0)
+    sum_profit = Decimal(sum_profit or 0)
 
     rows = db.scalars(
         filtered.order_by(Order.ordered_at.desc().nullslast(), Order.created_at.desc())

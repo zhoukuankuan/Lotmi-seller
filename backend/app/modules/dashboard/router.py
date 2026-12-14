@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -180,39 +180,57 @@ def get_dashboard_overview(
         ),
     ]
 
-    # 5. 6-month trend
+    # 5. 6-month trend via 2 single SQL GROUP BY queries (SQLite & PostgreSQL compatible)
+    months_list = _prev_months(period_month, 6)
+    trend_start, _ = month_to_date_range(months_list[0])
+    _, trend_end = month_to_date_range(months_list[-1])
+
+    order_month_expr = func.substr(cast(Order.ordered_date, String), 1, 7)
+    o_trend_stmt = (
+        select(
+            order_month_expr.label("m"),
+            func.coalesce(func.sum(OrderProfitSnapshot.gross_sales_cny), Decimal("0")),
+            func.coalesce(func.sum(OrderProfitSnapshot.net_profit_cny), Decimal("0")),
+        )
+        .select_from(Order)
+        .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
+        .where(
+            Order.ordered_date >= trend_start,
+            Order.ordered_date <= trend_end,
+            *([Order.store_id == store_id] if store_id else []),
+        )
+        .group_by(order_month_expr)
+    )
+    o_trend_map = {m: (Decimal(s or 0), Decimal(p or 0)) for m, s, p in db.execute(o_trend_stmt).all()}
+
+    ledger_month_expr = func.substr(cast(CashLedgerEntry.business_date, String), 1, 7)
+    l_trend_stmt = (
+        select(
+            ledger_month_expr.label("m"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (CashLedgerEntry.direction == LedgerDirection.outflow, CashLedgerEntry.amount_cny),
+                        else_=-CashLedgerEntry.amount_cny,
+                    )
+                ),
+                Decimal("0"),
+            ),
+        )
+        .where(
+            CashLedgerEntry.business_date >= trend_start,
+            CashLedgerEntry.business_date <= trend_end,
+            CashLedgerEntry.entry_type == LedgerEntryType.operating_expense,
+            *([CashLedgerEntry.store_id == store_id] if store_id else []),
+        )
+        .group_by(ledger_month_expr)
+    )
+    l_trend_map = {m: Decimal(v or 0) for m, v in db.execute(l_trend_stmt).all()}
+
     trend: list[MonthlyTrendPoint] = []
-    for m_str in _prev_months(period_month, 6):
-        ms, me = month_to_date_range(m_str)
-        m_orders = db.scalars(
-            select(Order)
-            .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
-            .where(
-                Order.ordered_date >= ms,
-                Order.ordered_date <= me,
-                *([Order.store_id == store_id] if store_id else []),
-            )
-        ).all()
-        msales = sum(
-            (Decimal(o.profit_snapshot.gross_sales_cny) for o in m_orders if o.profit_snapshot and o.profit_snapshot.gross_sales_cny is not None),
-            Decimal("0"),
-        )
-        mprofit = sum(
-            (Decimal(o.profit_snapshot.net_profit_cny) for o in m_orders if o.profit_snapshot and o.profit_snapshot.net_profit_cny is not None),
-            Decimal("0"),
-        )
-        m_ops = db.scalars(
-            select(CashLedgerEntry).where(
-                CashLedgerEntry.business_date >= ms,
-                CashLedgerEntry.business_date <= me,
-                CashLedgerEntry.entry_type == LedgerEntryType.operating_expense,
-                *([CashLedgerEntry.store_id == store_id] if store_id else []),
-            )
-        ).all()
-        m_op_exp = sum(
-            (Decimal(e.amount_cny) if e.direction == LedgerDirection.outflow else -Decimal(e.amount_cny) for e in m_ops),
-            Decimal("0"),
-        )
+    for m_str in months_list:
+        msales, mprofit = o_trend_map.get(m_str, (Decimal("0"), Decimal("0")))
+        m_op_exp = l_trend_map.get(m_str, Decimal("0"))
         trend.append(
             MonthlyTrendPoint(
                 month=m_str,
