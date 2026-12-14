@@ -50,19 +50,22 @@ def _convert_to_cny(amount_original: Decimal, currency: str, cny_to_rub: Decimal
 
 
 def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
-    """Compute unified '一单到底' profit snapshot. Missing cost/rate => None, never faked as 0."""
+    """Compute unified '一单到底' profit snapshot aligned with official Ozon Global / Lotmi FX rules:
+    - Goods sales & commission: GOODS rate on order creation date (ordered_date).
+    - Acquiring & cross-border estimated services: SERVICES rate on ordered_date.
+    - Actual other service accruals (logistics/returns/other): SERVICES rate on accrual_date.
+    - Missing cost or rate strictly returns None, never faked as 0.
+    """
     ensure_default_fee_rules(db)
     lifecycle = derive_lifecycle_stage(order)
-    ref_date: date | None = order.delivered_date or order.shipped_date or order.ordered_date
+    order_rate_date: date | None = order.ordered_date or order.shipped_date or order.delivered_date
     cost_ref_date: date | None = order.shipped_date or order.ordered_date
 
     missing_reasons: list[str] = []
     breakdown: list[dict] = []
 
-    goods_rate, goods_rate_date, goods_rate_src = find_effective_rate(db, "CNY", RatePurpose.GOODS, ref_date)
-    services_rate, services_rate_date, services_rate_src = find_effective_rate(
-        db, "CNY", RatePurpose.SERVICES, ref_date
-    )
+    goods_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.GOODS, order_rate_date)
+    services_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.SERVICES, order_rate_date)
 
     gross_orig = Decimal(order.gross_sales_original or Decimal("0"))
     if order.original_currency.upper() == "RUB" and goods_rate is None:
@@ -78,22 +81,61 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
         )
     ).all()
 
-    actual_by_cat: dict[str, Decimal] = {}
+    actual_by_cat: dict[str, list[FinanceTransaction]] = {}
     for tx in txs:
         if tx.category == "sale":
             continue
-        # Finance transactions for fees are negative on platform; store positive fee magnitude
-        fee_mag = -Decimal(tx.amount_original)
-        actual_by_cat[tx.category] = actual_by_cat.get(tx.category, Decimal("0")) + fee_mag
+        actual_by_cat.setdefault(tx.category, []).append(tx)
 
     total_qty = sum(max(1, i.quantity) for i in order.items) or 1
     used_estimate = False
     total_fees_orig = Decimal("0")
+    total_fees_cny_acc = Decimal("0")
+    fees_cny_missing = False
+
+    def _add_fee_cny(amt_orig: Decimal, currency: str, *, use_goods: bool, target_date: date | None) -> None:
+        nonlocal total_fees_cny_acc, fees_cny_missing
+        if amt_orig == 0:
+            return
+        curr = currency.upper()
+        if curr == "CNY":
+            total_fees_cny_acc += q_money(amt_orig) or Decimal("0")
+            return
+        if use_goods:
+            rate = goods_rate if target_date == order_rate_date else find_effective_rate(
+                db, "CNY", RatePurpose.GOODS, target_date
+            )[0]
+            if rate is None:
+                fees_cny_missing = True
+                if "missing_goods_rate" not in missing_reasons:
+                    missing_reasons.append("missing_goods_rate")
+                return
+            converted = _convert_to_cny(amt_orig, curr, rate)
+        else:
+            rate = services_rate if target_date == order_rate_date else find_effective_rate(
+                db, "CNY", RatePurpose.SERVICES, target_date
+            )[0]
+            if rate is None:
+                fees_cny_missing = True
+                if "missing_services_rate" not in missing_reasons:
+                    missing_reasons.append("missing_services_rate")
+                return
+            converted = _convert_to_cny(amt_orig, curr, rate)
+        if converted is None:
+            fees_cny_missing = True
+        else:
+            total_fees_cny_acc += converted
 
     if lifecycle == LifecycleStage.cancelled_or_returned:
         # Cancelled/returned: only count actual recorded platform fees (e.g. return/cancel logistics)
-        for cat, amt in actual_by_cat.items():
+        for cat, cat_txs in actual_by_cat.items():
+            amt = sum((-Decimal(t.amount_original) for t in cat_txs), Decimal("0"))
             total_fees_orig += amt
+            for t in cat_txs:
+                t_amt = -Decimal(t.amount_original)
+                use_goods = cat == "commission"
+                t_date = order_rate_date if cat in {"commission", "acquiring"} else t.accrual_date
+                _add_fee_cny(t_amt, t.currency, use_goods=use_goods, target_date=t_date)
             breakdown.append(
                 {
                     "category": cat,
@@ -101,7 +143,7 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                     "amount_original": str(q_money(amt)),
                     "currency": order.original_currency,
                     "source": "actual",
-                    "formula": "平台实际财务流水汇总",
+                    "formula": "平台实际财务流水汇总（按实际应计日 SERVICES 汇率）",
                 }
             )
     else:
@@ -114,8 +156,19 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
         ]
         for cat_key, fee_type in fee_categories:
             if cat_key in actual_by_cat:
-                amt = q_money(actual_by_cat[cat_key]) or Decimal("0")
+                cat_txs = actual_by_cat[cat_key]
+                amt = q_money(sum((-Decimal(t.amount_original) for t in cat_txs), Decimal("0"))) or Decimal("0")
                 total_fees_orig += amt
+                use_goods = cat_key == "commission"
+                for t in cat_txs:
+                    t_amt = -Decimal(t.amount_original)
+                    t_date = order_rate_date if cat_key in {"commission", "acquiring"} else t.accrual_date
+                    _add_fee_cny(t_amt, t.currency, use_goods=use_goods, target_date=t_date)
+                rate_hint = (
+                    f"下单日 {order_rate_date} GOODS 汇率"
+                    if use_goods
+                    else (f"下单日 {order_rate_date} SERVICES 汇率" if cat_key == "acquiring" else "服务发生日 SERVICES 汇率")
+                )
                 breakdown.append(
                     {
                         "category": cat_key,
@@ -123,17 +176,18 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                         "amount_original": str(amt),
                         "currency": order.original_currency,
                         "source": "actual",
-                        "formula": "平台实际财务流水",
+                        "formula": f"平台实际财务流水（{rate_hint}）",
                     }
                 )
                 continue
 
-            # Commission from order items payload if available
+            # Commission from order items payload if available (GOODS rate on order date)
             if cat_key == "commission":
                 item_comm = _estimate_commission_from_items(order.items)
                 if item_comm is not None:
                     used_estimate = True
                     total_fees_orig += item_comm
+                    _add_fee_cny(item_comm, order.original_currency, use_goods=True, target_date=order_rate_date)
                     breakdown.append(
                         {
                             "category": cat_key,
@@ -141,17 +195,23 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                             "amount_original": str(item_comm),
                             "currency": order.original_currency,
                             "source": "rule_estimate",
-                            "formula": "商品接口佣金比例/金额估算",
+                            "formula": f"商品接口佣金估算（下单日 {order_rate_date} GOODS 汇率）",
                         }
                     )
                     continue
 
-            if ref_date is not None:
-                rule = match_fee_rule(db, order.store_id, fee_type, ref_date)
+            if order_rate_date is not None:
+                rule = match_fee_rule(db, order.store_id, fee_type, order_rate_date)
                 if rule is not None:
                     est = evaluate_fee_rule(rule, gross_orig, total_qty)
                     used_estimate = True
                     total_fees_orig += est
+                    _add_fee_cny(
+                        est,
+                        rule.currency,
+                        use_goods=(cat_key == "commission"),
+                        target_date=order_rate_date,
+                    )
                     breakdown.append(
                         {
                             "category": cat_key,
@@ -164,12 +224,14 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                     )
                     continue
 
-        # Any other actual fee categories
+        # Any other actual fee categories (SERVICES rate on accrual date)
         known = {c for c, _ in fee_categories}
-        for cat, amt in actual_by_cat.items():
+        for cat, cat_txs in actual_by_cat.items():
             if cat not in known:
-                q_amt = q_money(amt) or Decimal("0")
+                q_amt = q_money(sum((-Decimal(t.amount_original) for t in cat_txs), Decimal("0"))) or Decimal("0")
                 total_fees_orig += q_amt
+                for t in cat_txs:
+                    _add_fee_cny(-Decimal(t.amount_original), t.currency, use_goods=False, target_date=t.accrual_date)
                 breakdown.append(
                     {
                         "category": cat,
@@ -177,17 +239,15 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                         "amount_original": str(q_amt),
                         "currency": order.original_currency,
                         "source": "actual",
-                        "formula": "平台实际其他费用流水",
+                        "formula": "平台实际其他费用流水（服务发生日 SERVICES 汇率）",
                     }
                 )
 
     total_fees_orig = q_money(total_fees_orig) or Decimal("0")
-    if total_fees_orig != 0 and order.original_currency.upper() == "RUB" and services_rate is None:
-        missing_reasons.append("missing_services_rate")
     platform_fees_cny = (
         Decimal("0.00")
         if total_fees_orig == 0
-        else _convert_to_cny(total_fees_orig, order.original_currency, services_rate)
+        else (None if fees_cny_missing else q_money(total_fees_cny_acc))
     )
 
     # Purchase cost (always deducted for non-cancelled orders; missing SKU cost => None!)

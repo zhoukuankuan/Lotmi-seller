@@ -336,3 +336,117 @@ def test_empty_password_audit_logs_cost_excel_and_stale_sync_recovery(client_and
         refreshed = db.get(SyncRun, stale_id)
         assert refreshed is not None
         assert refreshed.status == SyncStatus.failed
+
+
+def test_official_fx_dates_order_date_goods_and_accrual_date_services(client_and_db):
+    """Verify official Ozon Global / Lotmi FX rules:
+    - Sales & commission use GOODS rate on ordered_date (NOT delivered_date).
+    - Acquiring uses SERVICES rate on ordered_date.
+    - Actual logistics accrual uses SERVICES rate on tx.accrual_date.
+    """
+    client, SessionMaker = client_and_db
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "display_name": "Admin", "password": ""},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "汇率口径测试店", "client_id": "60001", "api_key": "k-60001"},
+    ).json()["id"]
+
+    # Order date 2026-12-01: GOODS=10.0, SERVICES=12.0
+    # Accrual/delivery date 2026-12-10: GOODS=20.0 (must NOT be used for sales/commission!), SERVICES=15.0
+    for dt, purpose, val in [
+        ("2026-12-01", "GOODS", "10.0"),
+        ("2026-12-01", "SERVICES", "12.0"),
+        ("2026-12-10", "GOODS", "20.0"),
+        ("2026-12-10", "SERVICES", "15.0"),
+    ]:
+        assert client.post(
+            "/api/exchange-rates",
+            headers=headers,
+            json={"rate_date": dt, "currency": "CNY", "purpose": purpose, "rate_to_rub": val},
+        ).status_code == 201
+
+    client.post(
+        "/api/costs/versions",
+        headers=headers,
+        json={"store_id": store_id, "sku": "SKU-FX", "unit_cost_cny": "20.00", "effective_from": "2026-12-01"},
+    )
+
+    with SessionMaker() as db:
+        o = Order(
+            store_id=store_id,
+            posting_number="60001-001",
+            fulfillment_type=FulfillmentType.FBS,
+            platform_status="delivered",
+            market_country="RU",
+            original_currency="RUB",
+            contract_currency="CNY",
+            ordered_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
+            shipped_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
+            delivered_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
+            ordered_date=date(2026, 12, 1),
+            shipped_date=date(2026, 12, 2),
+            delivered_date=date(2026, 12, 10),
+            gross_sales_original=Decimal("1000.00"),
+        )
+        o.items.append(
+            OrderItem(
+                sku="SKU-FX",
+                product_name="汇率测试款",
+                quantity=1,
+                unit_price_original=Decimal("1000.00"),
+                line_total_original=Decimal("1000.00"),
+            )
+        )
+        db.add(o)
+        db.flush()
+
+        # Actual commission -100 RUB (uses 12-01 GOODS=10 => 10.00 CNY)
+        # Actual acquiring -12 RUB (uses 12-01 SERVICES=12 => 1.00 CNY)
+        # Actual electronic_service -24 RUB (uses 12-10 SERVICES=15 => 1.60 CNY)
+        # Actual contract_conclusion -15 RUB (uses 12-10 SERVICES=15 => 1.00 CNY)
+        # Actual logistics -30 RUB on 12-10 (uses 12-10 SERVICES=15 => 2.00 CNY)
+        # Total fees CNY = 10 + 1 + 1.6 + 1 + 2 = 15.60 CNY
+        # Sales CNY = 1000 / 10 = 100.00 CNY; Cost = 20.00 CNY; Net profit = 100 - 15.60 - 20 = 64.40 CNY
+        db.add_all([
+            FinanceTransaction(
+                store_id=store_id, external_id="fx1", posting_number="60001-001",
+                accrual_date=date(2026, 12, 10), operation_type="comm", operation_name="Commission",
+                category="commission", is_store_level=False, currency="RUB", amount_original=Decimal("-100.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="fx2", posting_number="60001-001",
+                accrual_date=date(2026, 12, 10), operation_type="acq", operation_name="Acquiring",
+                category="acquiring", is_store_level=False, currency="RUB", amount_original=Decimal("-12.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="fx3", posting_number="60001-001",
+                accrual_date=date(2026, 12, 10), operation_type="elec", operation_name="Electronic",
+                category="electronic_service", is_store_level=False, currency="RUB", amount_original=Decimal("-24.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="fx4", posting_number="60001-001",
+                accrual_date=date(2026, 12, 10), operation_type="cont", operation_name="Contract",
+                category="contract_conclusion", is_store_level=False, currency="RUB", amount_original=Decimal("-15.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="fx5", posting_number="60001-001",
+                accrual_date=date(2026, 12, 10), operation_type="logi", operation_name="Logistics",
+                category="logistics", is_store_level=False, currency="RUB", amount_original=Decimal("-30.00"),
+            ),
+        ])
+        db.flush()
+        compute_order_profit(db, o)
+        db.commit()
+        oid = o.id
+
+    detail = client.get(f"/api/orders/{oid}", headers=headers).json()
+    assert detail["goods_rate_to_rub"] == "10"
+    assert detail["services_rate_to_rub"] == "12"
+    assert detail["gross_sales_cny"] == "100.00"
+    assert detail["platform_fees_cny"] == "15.60"
+    assert detail["net_profit_cny"] == "64.40"

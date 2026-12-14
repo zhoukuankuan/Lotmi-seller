@@ -121,12 +121,18 @@ def list_ledger_entries(
             inflow += amt
             if e.entry_type == LedgerEntryType.reserve_transfer:
                 reserve_in += amt
+            elif e.entry_type == LedgerEntryType.operating_expense:
+                op_exp -= amt
+            elif e.entry_type == LedgerEntryType.purchase_payment:
+                purchase_pay -= amt
         else:
             outflow += amt
             if e.entry_type == LedgerEntryType.operating_expense:
                 op_exp += amt
             elif e.entry_type == LedgerEntryType.purchase_payment:
                 purchase_pay += amt
+            elif e.entry_type == LedgerEntryType.reserve_transfer:
+                reserve_in -= amt
 
     paged = db.scalars(
         filtered.order_by(CashLedgerEntry.business_date.desc(), CashLedgerEntry.created_at.desc())

@@ -7,7 +7,7 @@ import { apiClient } from '@/shared/api/client';
 import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Badge } from '@/shared/ui/Badge';
 import { Card } from '@/shared/ui/Card';
-import { FilterBar, PageLayout } from '@/shared/ui/PageLayout';
+import { PageLayout } from '@/shared/ui/PageLayout';
 import { formatMoney } from '@/shared/utils/cn';
 
 export function DashboardPage() {
@@ -46,29 +46,34 @@ export function DashboardPage() {
   return (
     <PageLayout
       title="经营总览与异常待办"
-      subtitle="三层利润闭环汇总 · 综合经营净利仅扣减站外运营费用（绝不重复扣减采购货款与备用金调拨）"
+      subtitle={
+        storeId
+          ? '当前为单店视图（不含未指定店铺的公司公账费用）· 清除店铺筛选可查看公司全局净利'
+          : '三层利润闭环汇总 · 综合经营净利仅扣减站外运营费用（绝不重复扣减采购货款与备用金调拨）'
+      }
+      actions={
+        <>
+          <DatePicker
+            picker="month"
+            allowClear={false}
+            value={dayjs(periodMonth, 'YYYY-MM')}
+            onChange={(d) => {
+              if (d) set({ month: d.format('YYYY-MM') });
+            }}
+          />
+          <AntSelect
+            showSearch
+            allowClear
+            placeholder="全部店铺汇总"
+            value={storeId || undefined}
+            onChange={(v) => setStoreId(v || '')}
+            style={{ minWidth: 170 }}
+            optionFilterProp="label"
+            options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+          />
+        </>
+      }
     >
-      <FilterBar>
-        <DatePicker
-          picker="month"
-          allowClear={false}
-          value={dayjs(periodMonth, 'YYYY-MM')}
-          onChange={(d) => {
-            if (d) set({ month: d.format('YYYY-MM') });
-          }}
-        />
-        <AntSelect
-          showSearch
-          allowClear
-          placeholder="全部店铺汇总"
-          value={storeId || undefined}
-          onChange={(v) => setStoreId(v || '')}
-          style={{ minWidth: 180 }}
-          optionFilterProp="label"
-          options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
-        />
-      </FilterBar>
-
       {/* Executive 3-Layer KPI Strip */}
       <Card className="p-5">
         <div className="grid gap-6 lg:grid-cols-4">
@@ -77,13 +82,13 @@ export function DashboardPage() {
               综合经营净利 ({periodMonth})
             </div>
             <div
-              className={`mt-2 font-mono-num text-3xl font-semibold tracking-tight ${
+              className={`mt-2 tabular-nums text-[30px] font-semibold tracking-tight leading-none ${
                 compProfit !== null && compProfit < 0 ? 'text-rose-700' : 'text-[#18181B]'
               }`}
             >
               {formatMoney(ov?.comprehensive_net_profit_cny)}
             </div>
-            <div className="mt-1.5 text-[11px] text-[#8C877E]">平台结算净利 − 站外运营费用</div>
+            <div className="mt-2 text-[11px] text-[#8C877E]">平台结算净利 − 站外运营费用</div>
           </div>
 
           <div>
@@ -91,10 +96,10 @@ export function DashboardPage() {
               <span className="text-[11px] text-[#8C877E]">第一层 · 订单经营利润</span>
               <Badge tone="neutral">覆盖 {ov?.order_coverage_pct ?? '100.0'}%</Badge>
             </div>
-            <div className="mt-2 font-mono-num text-xl font-semibold text-[#18181B]">
+            <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight text-[#18181B]">
               {formatMoney(ov?.order_profit_cny)}
             </div>
-            <div className="mt-1 text-[11px] font-mono-num text-[#8C877E]">
+            <div className="mt-1 text-[11px] tabular-nums text-[#8C877E]">
               销售额 {formatMoney(ov?.order_sales_cny)} · {ov?.order_count ?? 0} 单
             </div>
           </div>
@@ -104,7 +109,7 @@ export function DashboardPage() {
               <span className="text-[11px] text-[#8C877E]">第二层 · 平台结算净利</span>
               <Badge tone="neutral">COGS {ov?.settlement_coverage_pct ?? '100.0'}%</Badge>
             </div>
-            <div className="mt-2 font-mono-num text-xl font-semibold text-emerald-700">
+            <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight text-emerald-700">
               {formatMoney(ov?.settlement_profit_cny)}
             </div>
             <div className="mt-1 text-[11px] text-[#8C877E]">含广告与店铺级费用、按加权实付汇率</div>
@@ -112,7 +117,7 @@ export function DashboardPage() {
 
           <div>
             <div className="text-[11px] text-[#8C877E]">站外运营费用 (资金账本)</div>
-            <div className="mt-2 font-mono-num text-xl font-semibold text-amber-800">
+            <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight text-amber-800">
               {formatMoney(ov?.operating_expense_cny)}
             </div>
             <div className="mt-1 text-[11px] text-[#8C877E]">仅统计 operating_expense，不含货款</div>
@@ -151,18 +156,29 @@ export function DashboardPage() {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <Badge tone={item.count === 0 ? 'emerald' : item.severity === 'rose' ? 'rose' : 'amber'}>
                     {item.count}
                   </Badge>
-                  <button
-                    type="button"
-                    onClick={() => navigate(item.target_path)}
-                    className="inline-flex items-center gap-1 rounded-[6px] border border-[#E6E5E0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F6F6F3] cursor-pointer"
-                  >
-                    {item.action_label}
-                    <ArrowRight className="h-3 w-3" />
-                  </button>
+                  {item.count > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(item.target_path)}
+                      className="inline-flex items-center gap-1 rounded-[6px] bg-[#18181B] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#27272A] cursor-pointer"
+                    >
+                      {item.action_label}
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate(item.target_path)}
+                      className="inline-flex items-center gap-0.5 text-[11px] text-[#8C877E] hover:text-[#18181B] cursor-pointer"
+                    >
+                      查看
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

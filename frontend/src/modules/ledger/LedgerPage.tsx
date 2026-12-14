@@ -209,25 +209,25 @@ export function LedgerPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="px-4 py-3">
           <div className="text-[11px] text-[#8C877E]">当前累计资金净余额</div>
-          <div className="mt-1 font-mono-num text-xl font-semibold text-[#18181B]">
+          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-[#18181B]">
             {formatMoney(s?.net_balance_cny)}
           </div>
         </Card>
         <Card className="px-4 py-3">
           <div className="text-[11px] text-[#8C877E]">站外运营费用（计入净利）</div>
-          <div className="mt-1 font-mono-num text-xl font-semibold text-amber-800">
+          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-amber-800">
             {formatMoney(s?.operating_expense_cny)}
           </div>
         </Card>
         <Card className="px-4 py-3">
           <div className="text-[11px] text-[#8C877E]">采购货款支出（不重复扣）</div>
-          <div className="mt-1 font-mono-num text-xl font-semibold text-[#57534E]">
+          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-[#57534E]">
             {formatMoney(s?.purchase_payment_cny)}
           </div>
         </Card>
         <Card className="px-4 py-3">
           <div className="text-[11px] text-[#8C877E]">备用金拨入</div>
-          <div className="mt-1 font-mono-num text-xl font-semibold text-emerald-700">
+          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-emerald-700">
             {formatMoney(s?.reserve_inflow_cny)}
           </div>
         </Card>
@@ -271,8 +271,8 @@ export function LedgerPage() {
             <Select value={entryType} onChange={(e) => setEntryType(e.target.value as any)}>
               {direction === 'outflow' ? (
                 <>
-                  <option value="operating_expense">站外运营费用（入P&L）</option>
-                  <option value="purchase_payment">采购货款（不重扣）</option>
+                  <option value="operating_expense">站外运营费(入P&L)</option>
+                  <option value="purchase_payment">采购货款(不重扣)</option>
                   <option value="reserve_transfer">备用金调拨</option>
                 </>
               ) : (

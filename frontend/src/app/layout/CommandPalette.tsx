@@ -143,31 +143,33 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             </div>
           ) : null}
 
-          <div>
-            <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C877E]">
-              页面导航
+          {navItems.length > 0 ? (
+            <div>
+              <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C877E]">
+                页面导航
+              </div>
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      navigate(item.path);
+                      onClose();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[#18181B] hover:bg-[#F6F6F3] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className="h-3.5 w-3.5 text-[#57534E]" />
+                      <span className="font-medium">{item.label}</span>
+                    </span>
+                    <span className="text-[11px] text-[#8C877E]">{item.group}</span>
+                  </button>
+                );
+              })}
             </div>
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    navigate(item.path);
-                    onClose();
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-[#18181B] hover:bg-[#F6F6F3] cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    <Icon className="h-3.5 w-3.5 text-[#57534E]" />
-                    <span className="font-medium">{item.label}</span>
-                  </span>
-                  <span className="text-[11px] text-[#8C877E]">{item.group}</span>
-                </button>
-              );
-            })}
-          </div>
+          ) : null}
         </div>
       </div>
     </div>

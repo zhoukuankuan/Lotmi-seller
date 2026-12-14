@@ -272,7 +272,7 @@ export function SettlementPage() {
               </Badge>
             </div>
             <div className="mt-2 flex items-baseline gap-4">
-              <span className="font-mono-num text-3xl font-semibold tracking-tight text-[#18181B]">
+              <span className="tabular-nums text-[30px] font-semibold tracking-tight leading-none text-[#18181B]">
                 {formatMoney(m?.settlement_net_profit_cny)}
               </span>
               {m && m.pending_cost_entries > 0 ? (

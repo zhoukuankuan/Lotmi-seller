@@ -332,32 +332,32 @@ export function OrdersPage() {
             </div>
             <div className="mt-2 flex items-baseline gap-3">
               <span
-                className={`font-mono-num text-3xl font-semibold tracking-tight ${
+                className={`tabular-nums text-[30px] font-semibold tracking-tight leading-none ${
                   profitNum < 0 ? 'text-rose-700' : 'text-[#18181B]'
                 }`}
               >
                 {formatMoney(summary?.net_profit_cny)}
               </span>
-              <span className="font-mono-num text-xs text-[#8C877E]">综合净利率 {marginText}</span>
+              <span className="tabular-nums text-xs text-[#8C877E]">综合净利率 {marginText}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-6 border-t border-[#EFECE6] pt-4 lg:border-t-0 lg:pt-0">
             <div className="text-left lg:text-right">
               <div className="text-[11px] text-[#8C877E]">已核算销售额</div>
-              <div className="mt-1 font-mono-num text-base font-semibold text-[#18181B]">
+              <div className="mt-1 tabular-nums text-base font-semibold text-[#18181B]">
                 {formatMoney(summary?.gross_sales_cny)}
               </div>
             </div>
             <div className="text-left lg:text-right">
               <div className="text-[11px] text-[#8C877E]">平台费用合计</div>
-              <div className="mt-1 font-mono-num text-base font-semibold text-amber-800">
+              <div className="mt-1 tabular-nums text-base font-semibold text-amber-800">
                 {formatMoney(summary?.platform_fees_cny)}
               </div>
             </div>
             <div className="text-left lg:text-right">
               <div className="text-[11px] text-[#8C877E]">SKU 采购成本</div>
-              <div className="mt-1 font-mono-num text-base font-semibold text-[#57534E]">
+              <div className="mt-1 tabular-nums text-base font-semibold text-[#57534E]">
                 {formatMoney(summary?.purchase_cost_cny)}
               </div>
             </div>
@@ -412,12 +412,12 @@ export function OrdersPage() {
       </Card>
 
       {/* Filter Bar powered by AntD 6 Charcoal Tokens */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] border border-[#E6E5E0] bg-white p-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
-        <div className="relative w-56">
+      <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[#E6E5E0] bg-white p-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+        <div className="relative w-44">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#8C877E]" />
           <Input
             className="pl-8"
-            placeholder="搜索订单号 / SKU / 商品名"
+            placeholder="单号 / SKU / 商品"
             value={q}
             onChange={(e) => updateParam({ q: e.target.value })}
           />
@@ -429,7 +429,7 @@ export function OrdersPage() {
           placeholder="全部店铺"
           value={storeId || undefined}
           onChange={(v) => setStoreId(v || '')}
-          style={{ minWidth: 160 }}
+          style={{ width: 136 }}
           optionFilterProp="label"
           options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
         />
@@ -438,15 +438,16 @@ export function OrdersPage() {
           value={dateAxis}
           onChange={(v) => updateParam({ date_axis: String(v) })}
           options={[
-            { label: '下单日', value: 'ordered' },
-            { label: '发货日', value: 'shipped' },
-            { label: '签收日', value: 'delivered' },
+            { label: '下单', value: 'ordered' },
+            { label: '发货', value: 'shipped' },
+            { label: '签收', value: 'delivered' },
           ]}
         />
 
         <RangePicker
           presets={DATE_PRESETS}
           value={rangeValue}
+          style={{ width: 220 }}
           onChange={(vals) => {
             if (!vals || !vals[0] || !vals[1]) {
               updateParam({ date_from: null, date_to: null });
@@ -465,7 +466,7 @@ export function OrdersPage() {
           placeholder="全部阶段"
           value={lifecycle || undefined}
           onChange={(v) => updateParam({ lifecycle: v || null })}
-          style={{ width: 120 }}
+          style={{ width: 108 }}
           options={[
             { value: 'in_transit', label: '在途预估' },
             { value: 'fulfilled', label: '已履约' },
@@ -479,7 +480,7 @@ export function OrdersPage() {
           placeholder="全部完整度"
           value={completeness || undefined}
           onChange={(v) => updateParam({ completeness: v || null })}
-          style={{ width: 128 }}
+          style={{ width: 112 }}
           options={[
             { value: 'complete_actual', label: '费用已齐' },
             { value: 'estimated', label: '含估算' },
