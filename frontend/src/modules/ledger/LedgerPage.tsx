@@ -3,11 +3,11 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { Popconfirm, Segmented, Select as AntSelect } from 'antd';
 import dayjs from 'dayjs';
 import { Download, Plus, RotateCcw, Search } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import type { components } from '@/shared/api/schema';
-import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
+import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
@@ -31,8 +31,6 @@ const EXPENSE_CATEGORIES = [
   '日常杂费',
   '其他支出',
 ] as const;
-
-const ALL_CATEGORIES = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES];
 
 const TYPE_META: Record<string, { label: string; tone: 'amber' | 'neutral' | 'emerald' | 'blue' }> = {
   operating_expense: { label: '运营支出(入P&L)', tone: 'amber' },
@@ -76,6 +74,14 @@ export function LedgerPage() {
       return data.items;
     },
   });
+
+  const { storeId: rememberedStoreId } = useRememberedStore(storesQuery.data);
+
+  useEffect(() => {
+    if (entryStoreId) return;
+    const defaultId = rememberedStoreId || storesQuery.data?.[0]?.id || '';
+    if (defaultId) setEntryStoreId(defaultId);
+  }, [entryStoreId, rememberedStoreId, storesQuery.data]);
 
   const ledgerQuery = useQuery({
     queryKey: ['ledger', filterStore, filterDirection, filterCategory, q, page],
@@ -420,12 +426,21 @@ export function LedgerPage() {
         <AntSelect
           showSearch
           allowClear
-          placeholder="按实际分类筛选"
+          placeholder="按收支分类筛选"
           value={filterCategory || undefined}
           onChange={(v) => set({ category: v || null })}
-          style={{ width: 150 }}
+          style={{ width: 160 }}
           optionFilterProp="label"
-          options={ALL_CATEGORIES.map((c) => ({ value: c, label: c }))}
+          options={[
+            {
+              label: '支出分类',
+              options: EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c })),
+            },
+            {
+              label: '收入分类',
+              options: INCOME_CATEGORIES.map((c) => ({ value: c, label: c })),
+            },
+          ]}
         />
       </FilterBar>
 

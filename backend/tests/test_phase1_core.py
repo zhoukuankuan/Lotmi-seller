@@ -338,6 +338,54 @@ def test_empty_password_audit_logs_cost_excel_and_stale_sync_recovery(client_and
         assert refreshed.status == SyncStatus.failed
 
 
+def test_new_store_auto_backfill_365_days_and_window_chunking(client_and_db):
+    client, SessionMaker = client_and_db
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "display_name": "Admin", "password": ""},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "新店建账测试", "client_id": "60001", "api_key": "k-60001"},
+    ).json()["id"]
+
+    from app.modules.stores.models import Store
+    from app.modules.sync.models import SyncDayState, SyncDayStatus
+    from app.modules.sync.service import _chunk_date_windows, create_queued_sync_run
+
+    with SessionMaker() as db:
+        store = db.get(Store, store_id)
+        assert store is not None
+        # Brand new store -> 365-day backfill
+        run1 = create_queued_sync_run(db, store, mode="quick", triggered_by="admin")
+        assert run1.date_from is not None and run1.date_to is not None
+        assert (run1.date_to - run1.date_from).days == 365
+
+        # After having history -> 7-day incremental quick sync
+        db.add(
+            SyncDayState(
+                store_id=store.id,
+                domain="orders",
+                business_date=run1.date_to,
+                status=SyncDayStatus.success,
+            )
+        )
+        db.commit()
+        run2 = create_queued_sync_run(db, store, mode="quick", triggered_by="admin")
+        assert run2.date_from is not None and run2.date_to is not None
+        assert (run2.date_to - run2.date_from).days == 7
+
+    # 30 contiguous days split into 3 windows (14 + 14 + 2)
+    days = [date(2026, 11, 1) + timedelta(days=i) for i in range(30)]
+    windows = _chunk_date_windows(days, max_window_days=14)
+    assert len(windows) == 3
+    assert len(windows[0][2]) == 14
+    assert len(windows[1][2]) == 14
+    assert len(windows[2][2]) == 2
+
+
 def test_official_fx_dates_order_date_goods_and_accrual_date_services(client_and_db):
     """Verify official Ozon Global / Lotmi FX rules:
     - Sales & commission use GOODS rate on ordered_date (NOT delivered_date).

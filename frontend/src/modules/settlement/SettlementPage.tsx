@@ -22,7 +22,6 @@ export function SettlementPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set } = useUrlFilters();
-  const { storeId, setStoreId } = useRememberedStore();
 
   const periodMonth = get('month', dayjs().format('YYYY-MM'));
   const viewTab = get('tab', 'pnl') as 'pnl' | 'payouts';
@@ -48,6 +47,8 @@ export function SettlementPage() {
       return data.items;
     },
   });
+
+  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const monthlyQuery = useQuery({
     queryKey: ['settlement-monthly', periodMonth, storeId],

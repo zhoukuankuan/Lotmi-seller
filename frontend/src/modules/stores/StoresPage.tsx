@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  CalendarRange,
   CheckCircle2,
   Pencil,
   Plus,
@@ -40,9 +39,6 @@ export function StoresPage() {
   const [marketCountry, setMarketCountry] = useState('RU');
   const [isActive, setIsActive] = useState(true);
 
-  const [rangeModalStore, setRangeModalStore] = useState<StoreItem | null>(null);
-  const [rangeFrom, setRangeFrom] = useState('');
-  const [rangeTo, setRangeTo] = useState('');
   const [failedDaysStore, setFailedDaysStore] = useState<StoreItem | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -179,12 +175,11 @@ export function StoresPage() {
       return data;
     },
     onSuccess: (run) => {
-      setRangeModalStore(null);
       setNotice({
         tone: run.status === 'failed' ? 'err' : 'ok',
         text:
           run.status === 'queued' || run.status === 'running'
-            ? '同步任务已提交至后台异步执行，下方任务列表将自动轮询更新进度。'
+            ? `同步任务已启动（范围 ${run.date_from} ~ ${run.date_to}），下方任务列表将每 2.5 秒自动轮询进度。`
             : `同步完成（状态：${run.status}），更新订单 ${run.orders_upserted} 笔、应计流水 ${run.transactions_upserted} 条、重算利润 ${run.orders_recomputed} 笔。`,
       });
       void qc.invalidateQueries({ queryKey: ['stores'] });
@@ -243,7 +238,7 @@ export function StoresPage() {
   return (
     <PageLayout
       title="店铺与同步中心"
-      subtitle="维护 Lotmi 店铺 API 凭据与自定义 Endpoint · 监控 2026 API Key 有效期预警并执行后台异步「同步并补全」"
+      subtitle="新店首次点击「同步并补全」自动回溯近 365 天建账 · 日常自动刷新近期、复查历史未签收在途订单并拉取平台签收报告"
       actions={
         isAdmin ? (
           <Button onClick={openCreate}>
@@ -306,33 +301,6 @@ export function StoresPage() {
                   >
                     测试连接
                   </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setRangeModalStore(store);
-                      setRangeFrom('');
-                      setRangeTo('');
-                    }}
-                    disabled={!store.is_active}
-                  >
-                    <CalendarRange className="h-3 w-3" />
-                    按日补拉
-                  </Button>
-                  <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                    <Upload className="h-3 w-3" />
-                    签收 CSV
-                    <input
-                      type="file"
-                      accept=".csv"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) void handleUploadDelivery(store.id, f);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
                   <Button
                     size="sm"
                     onClick={() => syncMutation.mutate({ storeId: store.id, mode: 'quick' })}
@@ -488,43 +456,32 @@ export function StoresPage() {
             {editingStore ? '保存修改' : '保存店铺'}
           </Button>
         </form>
-      </Drawer>
 
-      {/* Range Sync Modal */}
-      <Modal
-        open={Boolean(rangeModalStore)}
-        title={`按日期范围补拉 · ${rangeModalStore?.name ?? ''}`}
-        onClose={() => setRangeModalStore(null)}
-        widthClass="max-w-md"
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!rangeModalStore) return;
-            syncMutation.mutate({
-              storeId: rangeModalStore.id,
-              mode: 'range',
-              date_from: rangeFrom,
-              date_to: rangeTo,
-            });
-          }}
-          className="space-y-3"
-        >
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">开始日期</label>
-              <Input type="date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} required />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">结束日期</label>
-              <Input type="date" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} required />
-            </div>
-          </div>
-          <Button type="submit" className="w-full" disabled={syncMutation.isPending}>
-            开始补拉指定日期
-          </Button>
-        </form>
-      </Modal>
+        {editingStore && canSync ? (
+          <details className="mt-5 rounded-[8px] border border-[#E6E5E0] bg-[#FAF9F6] p-3 text-xs">
+            <summary className="cursor-pointer font-medium text-[#57534E]">
+              辅助兜底：手工导入卖家后台签收 CSV
+            </summary>
+            <p className="mt-1.5 text-[11px] text-[#8C877E]">
+              日常同步会自动拉取近 60 天平台签收报告并复查未签收在途订单；仅当极早历史订单无法通过 API 取得签收日时使用。
+            </p>
+            <label className="mt-2.5 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#E6E5E0] bg-white px-2.5 text-xs font-medium text-[#18181B] hover:bg-[#F6F6F3]">
+              <Upload className="h-3 w-3" />
+              选择签收报告 CSV 文件
+              <input
+                type="file"
+                accept=".csv"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleUploadDelivery(editingStore.id, f);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </details>
+        ) : null}
+      </Drawer>
 
       {/* Failed Sync Days Modal */}
       <Modal

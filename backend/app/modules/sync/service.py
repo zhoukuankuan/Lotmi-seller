@@ -327,6 +327,55 @@ def recover_stale_sync_runs(db: Session) -> int:
     return len(stale)
 
 
+def _chunk_date_windows(days: list[date], max_window_days: int = 14) -> list[tuple[date, date, list[date]]]:
+    """Group sorted dates into contiguous windows of at most max_window_days for fast order list fetching."""
+    if not days:
+        return []
+    windows: list[tuple[date, date, list[date]]] = []
+    win_start = days[0]
+    win_days = [days[0]]
+    for d in days[1:]:
+        if (d - win_days[-1]).days == 1 and (d - win_start).days < max_window_days:
+            win_days.append(d)
+        else:
+            windows.append((win_start, win_days[-1], win_days))
+            win_start = d
+            win_days = [d]
+    windows.append((win_start, win_days[-1], win_days))
+    return windows
+
+
+def _apply_delivery_rows(
+    db: Session,
+    store: Store,
+    rows: list[dict],
+    evidence_source: str,
+) -> int:
+    updated = 0
+    for item in rows:
+        order = db.scalar(
+            select(Order).where(Order.store_id == store.id, Order.posting_number == item["posting_number"])
+        )
+        if not order:
+            continue
+        touched = False
+        shipped_dt = parse_iso_datetime(item["shipped_at"])
+        delivered_dt = parse_iso_datetime(item["delivered_at"])
+        if shipped_dt and not order.shipped_at:
+            order.shipped_at = shipped_dt
+            order.shipped_date = business_date(shipped_dt, store.timezone)
+            touched = True
+        if delivered_dt and not order.delivered_at:
+            order.delivered_at = delivered_dt
+            order.delivered_date = business_date(delivered_dt, store.timezone)
+            order.delivery_evidence_source = evidence_source
+            touched = True
+        if touched:
+            compute_order_profit(db, order)
+            updated += 1
+    return updated
+
+
 def create_queued_sync_run(
     db: Session,
     store: Store,
@@ -340,7 +389,14 @@ def create_queued_sync_run(
     if date_to is None:
         date_to = today
     if date_from is None:
-        date_from = today - timedelta(days=7 if mode == "quick" else 30)
+        if mode == "quick":
+            has_history = db.scalar(
+                select(SyncDayState.id).where(SyncDayState.store_id == store.id).limit(1)
+            )
+            lookback_days = 7 if has_history else 365
+            date_from = today - timedelta(days=lookback_days)
+        else:
+            date_from = today - timedelta(days=30)
 
     run = SyncRun(
         store_id=store.id,
@@ -362,7 +418,12 @@ async def execute_sync_run(
     session_factory,
     run_id: str,
 ) -> None:
-    """Execute sync in background with short per-day DB commits (no SQLite lock held during HTTP)."""
+    """Execute sync in background with short commits:
+    1) Fast 14-day batch windows for FBS/FBO postings;
+    2) Per-day short commits for daily accruals;
+    3) Automatic once-per-day 60-day platform delivery report backfill;
+    4) Automatic review of up to 30 oldest un-delivered/open historical orders so deliveries are never missed.
+    """
     with session_factory() as db:
         run = db.get(SyncRun, run_id)
         if not run:
@@ -391,11 +452,12 @@ async def execute_sync_run(
                 select(SyncDayState.business_date)
                 .where(SyncDayState.store_id == store.id, SyncDayState.status == SyncDayStatus.failed)
                 .order_by(SyncDayState.business_date.asc())
-                .limit(10)
+                .limit(15)
             ).all()
             target_days.update(failed_rows)
 
         ordered_days = sorted(target_days)
+        order_windows = _chunk_date_windows(ordered_days, max_window_days=14)
         api = LotmiSellerApi(store)
         store_id = store.id
         store_tz = store.timezone
@@ -420,9 +482,9 @@ async def execute_sync_run(
                     st.api_key_expires_at = expires_at
                     db.commit()
 
-        # 2. Per-day fetch (HTTP outside write lock) -> short DB transaction commit
-        for day in ordered_days:
-            since_utc, to_utc = date_range_to_utc_bounds(day, day, store_tz)
+        # 2a. Fetch FBS & FBO orders in fast 14-day windows (10x faster for 365-day initial backfill)
+        for win_start, win_end, win_days in order_windows:
+            since_utc, to_utc = date_range_to_utc_bounds(win_start, win_end, store_tz)
             fbs: list[dict] | None = None
             fbo: list[dict] | None = None
             order_err: str | None = None
@@ -431,8 +493,60 @@ async def execute_sync_run(
                 fbo = await api.list_fbo_postings(since_utc, to_utc)
             except PlatformApiError as exc:
                 order_err = exc.message
-                errors.append(f"订单 {day}: {exc.message}")
+                errors.append(f"订单 {win_start}~{win_end}: {exc.message}")
 
+            with session_factory() as db:
+                st = db.get(Store, store_id)
+                rn = db.get(SyncRun, run_id)
+                if not st or not rn:
+                    return
+                if order_err:
+                    for d in win_days:
+                        _record_day_state(db, store_id, "orders", d, SyncDayStatus.failed, order_err)
+                else:
+                    if fbs:
+                        archive_raw_document(
+                            db,
+                            store_id=store_id,
+                            sync_run_id=run_id,
+                            doc_type="fbs_postings",
+                            source_endpoint="/v4/posting/fbs/list",
+                            payload_text=json.dumps(fbs, ensure_ascii=False),
+                            business_day=win_end,
+                        )
+                    if fbo:
+                        archive_raw_document(
+                            db,
+                            store_id=store_id,
+                            sync_run_id=run_id,
+                            doc_type="fbo_postings",
+                            source_endpoint="/v3/posting/fbo/list",
+                            payload_text=json.dumps(fbo, ensure_ascii=False),
+                            business_day=win_end,
+                        )
+                    win_changed: dict[str, Order] = {}
+                    for p in fbs or []:
+                        o = upsert_posting(db, st, p, FulfillmentType.FBS)
+                        win_changed[o.id] = o
+                    for p in fbo or []:
+                        o = upsert_posting(db, st, p, FulfillmentType.FBO)
+                        win_changed[o.id] = o
+                    status_val = SyncDayStatus.success if win_changed else SyncDayStatus.empty
+                    for d in win_days:
+                        _record_day_state(db, store_id, "orders", d, status_val)
+
+                    db.flush()
+                    total_orders += len(win_changed)
+                    for o in win_changed.values():
+                        compute_order_profit(db, o)
+                        total_recomputed += 1
+
+                    rn.orders_upserted = total_orders
+                    rn.orders_recomputed = total_recomputed
+                db.commit()
+
+        # 2b. Fetch daily accruals per day with short per-day commits
+        for day in ordered_days:
             accruals: list[dict] | None = None
             accrual_err: str | None = None
             try:
@@ -446,46 +560,6 @@ async def execute_sync_run(
                 rn = db.get(SyncRun, run_id)
                 if not st or not rn:
                     return
-                day_changed: dict[str, Order] = {}
-                day_postings: set[str] = set()
-
-                if order_err:
-                    _record_day_state(db, store_id, "orders", day, SyncDayStatus.failed, order_err)
-                else:
-                    if fbs:
-                        archive_raw_document(
-                            db,
-                            store_id=store_id,
-                            sync_run_id=run_id,
-                            doc_type="fbs_postings",
-                            source_endpoint="/v4/posting/fbs/list",
-                            payload_text=json.dumps(fbs, ensure_ascii=False),
-                            business_day=day,
-                        )
-                    if fbo:
-                        archive_raw_document(
-                            db,
-                            store_id=store_id,
-                            sync_run_id=run_id,
-                            doc_type="fbo_postings",
-                            source_endpoint="/v3/posting/fbo/list",
-                            payload_text=json.dumps(fbo, ensure_ascii=False),
-                            business_day=day,
-                        )
-                    for p in fbs or []:
-                        o = upsert_posting(db, st, p, FulfillmentType.FBS)
-                        day_changed[o.id] = o
-                    for p in fbo or []:
-                        o = upsert_posting(db, st, p, FulfillmentType.FBO)
-                        day_changed[o.id] = o
-                    _record_day_state(
-                        db,
-                        store_id,
-                        "orders",
-                        day,
-                        SyncDayStatus.success if (fbs or fbo) else SyncDayStatus.empty,
-                    )
-
                 if accrual_err:
                     _record_day_state(db, store_id, "accruals", day, SyncDayStatus.failed, accrual_err)
                 else:
@@ -499,6 +573,7 @@ async def execute_sync_run(
                             payload_text=json.dumps(accruals, ensure_ascii=False),
                             business_day=day,
                         )
+                    day_postings: set[str] = set()
                     for raw_tx in accruals or []:
                         cnt, pnums = upsert_accrual_record(db, st, raw_tx, day, type_map)
                         total_txs += cnt
@@ -510,38 +585,66 @@ async def execute_sync_run(
                         day,
                         SyncDayStatus.success if accruals else SyncDayStatus.empty,
                     )
-
-                db.flush()
-                if day_postings:
-                    extra = db.scalars(
-                        select(Order).where(Order.store_id == store_id, Order.posting_number.in_(day_postings))
-                    ).all()
-                    for o in extra:
-                        day_changed[o.id] = o
-
-                total_orders += len(day_changed)
-                for o in day_changed.values():
-                    compute_order_profit(db, o)
-                    total_recomputed += 1
-
-                rn.orders_upserted = total_orders
-                rn.transactions_upserted = total_txs
-                rn.orders_recomputed = total_recomputed
+                    db.flush()
+                    if day_postings:
+                        extra = db.scalars(
+                            select(Order).where(Order.store_id == store_id, Order.posting_number.in_(day_postings))
+                        ).all()
+                        for o in extra:
+                            compute_order_profit(db, o)
+                            total_recomputed += 1
+                    rn.transactions_upserted = total_txs
+                    rn.orders_recomputed = total_recomputed
                 db.commit()
 
-        # 3. Repair up to 20 orders missing shipped_at via single-posting detail API
+        # 3. Auto-fetch 60-day platform delivery report (at most once per business day)
+        today_biz = business_today(store_tz)
         with session_factory() as db:
-            missing_ship = db.scalars(
+            already_fetched_report = db.scalar(
+                select(RawPlatformDocument.id).where(
+                    RawPlatformDocument.store_id == store_id,
+                    RawPlatformDocument.doc_type == "delivery_report_auto",
+                    RawPlatformDocument.business_date == today_biz,
+                ).limit(1)
+            )
+        if not already_fetched_report:
+            try:
+                rep_since, rep_to = date_range_to_utc_bounds(today_biz - timedelta(days=60), today_biz, store_tz)
+                code = await api.create_postings_report(rep_since, rep_to, delivery_schema="fbs")
+                csv_bytes = await api.fetch_report_file(code)
+                parsed_rows = parse_delivery_report_csv(csv_bytes)
+                with session_factory() as db:
+                    st = db.get(Store, store_id)
+                    if st:
+                        archive_raw_document(
+                            db,
+                            store_id=store_id,
+                            sync_run_id=run_id,
+                            doc_type="delivery_report_auto",
+                            source_endpoint="/v1/report/postings/create",
+                            payload_text=csv_bytes.decode("utf-8-sig", errors="replace"),
+                            business_day=today_biz,
+                        )
+                        recalc = _apply_delivery_rows(db, st, parsed_rows, "platform_report")
+                        total_recomputed += recalc
+                        db.commit()
+            except (PlatformApiError, ValueError):
+                # Best-effort enhancement: never fail the entire sync if report is temporarily unavailable
+                pass
+
+        # 4. Auto-review up to 30 oldest un-delivered / open historical orders so long-transit deliveries are never missed
+        with session_factory() as db:
+            open_orders = db.scalars(
                 select(Order)
                 .where(
                     Order.store_id == store_id,
-                    Order.shipped_at.is_(None),
-                    Order.platform_status.notin_(["cancelled", "canceled"]),
+                    Order.delivered_at.is_(None),
+                    Order.platform_status.notin_(["cancelled", "canceled", "returned"]),
                 )
-                .order_by(Order.ordered_at.desc().nullslast())
-                .limit(20)
+                .order_by(Order.updated_at.asc())
+                .limit(30)
             ).all()
-            targets = [(o.posting_number, o.fulfillment_type) for o in missing_ship]
+            targets = [(o.posting_number, o.fulfillment_type) for o in open_orders]
 
         for pnum, ftype in targets:
             try:
@@ -558,6 +661,7 @@ async def execute_sync_run(
                     if st:
                         o = upsert_posting(db, st, detail, ftype)
                         compute_order_profit(db, o)
+                        total_recomputed += 1
                         db.commit()
 
         # 4. Finalize run status

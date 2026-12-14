@@ -13,7 +13,6 @@ import { formatMoney } from '@/shared/utils/cn';
 export function DashboardPage() {
   const navigate = useNavigate();
   const { get, set } = useUrlFilters();
-  const { storeId, setStoreId } = useRememberedStore();
   const periodMonth = get('month', dayjs().format('YYYY-MM'));
 
   const storesQuery = useQuery({
@@ -24,6 +23,8 @@ export function DashboardPage() {
       return data.items;
     },
   });
+
+  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const overviewQuery = useQuery({
     queryKey: ['dashboard-overview', periodMonth, storeId],

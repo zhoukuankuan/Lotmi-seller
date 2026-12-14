@@ -24,7 +24,6 @@ export function CostsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
-  const { storeId, setStoreId } = useRememberedStore();
 
   const q = get('q');
   const missingOnly = get('missing_only') === 'true';
@@ -48,6 +47,8 @@ export function CostsPage() {
       return data.items;
     },
   });
+
+  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const catalogQuery = useQuery({
     queryKey: ['costs-catalog', storeId, q, missingOnly, page],

@@ -54,7 +54,6 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
-  const { storeId, setStoreId } = useRememberedStore();
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const dateAxis = get('date_axis', 'ordered') as 'ordered' | 'shipped' | 'delivered';
@@ -73,6 +72,8 @@ export function OrdersPage() {
       return data.items;
     },
   });
+
+  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const ordersQuery = useQuery({
     queryKey: ['orders', storeId, dateAxis, dateFrom, dateTo, lifecycle, completeness, q, page],

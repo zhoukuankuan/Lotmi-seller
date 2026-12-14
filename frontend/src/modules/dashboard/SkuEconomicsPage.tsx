@@ -21,7 +21,6 @@ const { RangePicker } = DatePicker;
 export function SkuEconomicsPage() {
   const navigate = useNavigate();
   const { get, set } = useUrlFilters();
-  const { storeId, setStoreId } = useRememberedStore();
   const dateFrom = get('date_from');
   const dateTo = get('date_to');
   const q = get('q');
@@ -34,6 +33,8 @@ export function SkuEconomicsPage() {
       return data.items;
     },
   });
+
+  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const econQuery = useQuery({
     queryKey: ['sku-economics', storeId, dateFrom, dateTo, q],

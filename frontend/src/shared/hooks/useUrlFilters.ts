@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 const SAVED_STORE_KEY = 'lotmi:selected_store_id';
+const ALL_STORES_SENTINEL = '__ALL__';
 
 export function useUrlFilters() {
   const [params, setParams] = useSearchParams();
@@ -25,9 +26,10 @@ export function useUrlFilters() {
 }
 
 /**
- * Syncs store_id with URL query params and remembers the user's last selected store per browser.
+ * Syncs store_id with URL query params, remembers selection per browser,
+ * and defaults to the first store when no prior choice was saved.
  */
-export function useRememberedStore() {
+export function useRememberedStore(stores?: Array<{ id: string }>) {
   const { params, set } = useUrlFilters();
   const urlStoreId = params.get('store_id');
 
@@ -35,19 +37,30 @@ export function useRememberedStore() {
     if (urlStoreId !== null) return;
     try {
       const saved = window.localStorage.getItem(SAVED_STORE_KEY);
+      if (saved === ALL_STORES_SENTINEL) return;
       if (saved) {
-        set({ store_id: saved });
+        if (!stores || stores.some((s) => s.id === saved)) {
+          set({ store_id: saved });
+          return;
+        }
+      }
+      if (stores && stores.length > 0) {
+        const firstId = stores[0].id;
+        window.localStorage.setItem(SAVED_STORE_KEY, firstId);
+        set({ store_id: firstId });
       }
     } catch {
-      // Ignore storage errors in private mode
+      if (stores && stores.length > 0) {
+        set({ store_id: stores[0].id });
+      }
     }
-  }, [urlStoreId, set]);
+  }, [urlStoreId, stores, set]);
 
   const setStoreId = useCallback(
     (value: string) => {
       try {
         if (value) window.localStorage.setItem(SAVED_STORE_KEY, value);
-        else window.localStorage.removeItem(SAVED_STORE_KEY);
+        else window.localStorage.setItem(SAVED_STORE_KEY, ALL_STORES_SENTINEL);
       } catch {
         // Ignore storage errors
       }
