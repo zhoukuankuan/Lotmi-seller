@@ -2391,6 +2391,22 @@
             }
           },
           {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
             "name": "date_from",
             "in": "query",
             "required": false,
@@ -2675,6 +2691,22 @@
                 }
               ],
               "title": "Entry Type"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
             }
           },
           {
@@ -3674,7 +3706,14 @@
             "$ref": "#/components/schemas/LedgerDirection"
           },
           "entry_type": {
-            "$ref": "#/components/schemas/LedgerEntryType"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerEntryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "category": {
             "type": "string",
@@ -3746,7 +3785,6 @@
         "required": [
           "business_date",
           "direction",
-          "entry_type",
           "category",
           "amount_cny"
         ],

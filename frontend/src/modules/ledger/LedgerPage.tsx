@@ -12,16 +12,32 @@ import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
 import { DataTable } from '@/shared/ui/DataTable';
-import { Input, Select } from '@/shared/ui/Fields';
+import { Input } from '@/shared/ui/Fields';
 import { FilterBar, NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
 import { formatMoney } from '@/shared/utils/cn';
 
 type LedgerRow = components['schemas']['LedgerEntryResponse'];
 
+const PURCHASE_CATEGORY = '采购费用';
+const INCOME_CATEGORIES = ['备用金拨入', '报销到账', '退款返还', '其他收入'] as const;
+const EXPENSE_CATEGORIES = [
+  PURCHASE_CATEGORY,
+  '物流运费',
+  '广告充值',
+  '包装耗材',
+  '售后退款',
+  '样品与选品',
+  '运营服务费',
+  '日常杂费',
+  '其他支出',
+] as const;
+
+const ALL_CATEGORIES = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES];
+
 const TYPE_META: Record<string, { label: string; tone: 'amber' | 'neutral' | 'emerald' | 'blue' }> = {
-  operating_expense: { label: '站外运营费(入P&L)', tone: 'amber' },
+  operating_expense: { label: '运营支出(入P&L)', tone: 'amber' },
   purchase_payment: { label: '采购货款(不重扣)', tone: 'neutral' },
-  reserve_transfer: { label: '备用金调拨', tone: 'blue' },
+  reserve_transfer: { label: '备用金', tone: 'blue' },
   other_income: { label: '其他收入', tone: 'emerald' },
 };
 
@@ -32,20 +48,25 @@ export function LedgerPage() {
   const { get, set } = useUrlFilters();
 
   const filterStore = get('store_id');
-  const filterType = get('entry_type');
+  const filterDirection = get('direction');
+  const filterCategory = get('category');
   const q = get('q');
   const page = Number(get('page', '1')) || 1;
 
-  // Continuous entry state (retains store/date/type/category across submissions!)
+  // Continuous entry state (retains store/date/category across submissions)
   const [entryStoreId, setEntryStoreId] = useState('');
   const [businessDate, setBusinessDate] = useState(dayjs().format('YYYY-MM-DD'));
   const [direction, setDirection] = useState<'outflow' | 'inflow'>('outflow');
-  const [entryType, setEntryType] = useState<'operating_expense' | 'purchase_payment' | 'reserve_transfer' | 'other_income'>('operating_expense');
-  const [category, setCategory] = useState('运营杂费');
+  const [category, setCategory] = useState<string>(PURCHASE_CATEGORY);
   const [amountCny, setAmountCny] = useState('');
+  const [orderRef, setOrderRef] = useState('');
+  const [vendorPlatform, setVendorPlatform] = useState('');
   const [purchaseRef, setPurchaseRef] = useState('');
   const [note, setNote] = useState('');
   const [receipt, setReceipt] = useState<{ tone: 'emerald' | 'rose'; text: string } | null>(null);
+
+  const isPurchase = direction === 'outflow' && category === PURCHASE_CATEGORY;
+  const currentCategories = direction === 'inflow' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
   const storesQuery = useQuery({
     queryKey: ['stores-select'],
@@ -57,13 +78,14 @@ export function LedgerPage() {
   });
 
   const ledgerQuery = useQuery({
-    queryKey: ['ledger', filterStore, filterType, q, page],
+    queryKey: ['ledger', filterStore, filterDirection, filterCategory, q, page],
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/ledger', {
         params: {
           query: {
             store_id: filterStore || undefined,
-            entry_type: (filterType || undefined) as any,
+            direction: (filterDirection || undefined) as any,
+            category: filterCategory || undefined,
             q: q || undefined,
             page,
             page_size: 30,
@@ -79,13 +101,14 @@ export function LedgerPage() {
     mutationFn: async () => {
       const { data, error } = await apiClient.POST('/api/ledger', {
         body: {
-          store_id: entryStoreId || null,
+          store_id: direction === 'outflow' ? entryStoreId || null : null,
           business_date: businessDate,
           direction,
-          entry_type: entryType,
-          category: category.trim(),
+          category,
           amount_cny: amountCny.trim(),
-          purchase_ref: purchaseRef.trim() || null,
+          order_ref: isPurchase ? orderRef.trim() || null : null,
+          vendor_platform: isPurchase ? vendorPlatform.trim() || null : null,
+          purchase_ref: isPurchase ? purchaseRef.trim() || null : null,
           note: note.trim() || null,
         },
       });
@@ -95,9 +118,10 @@ export function LedgerPage() {
     onSuccess: (created) => {
       setReceipt({
         tone: 'emerald',
-        text: `已登记：${created.business_date} · ${created.category} · ${formatMoney(created.signed_amount_cny)}（已保留日期/分类，可直接继续录入下一笔）。`,
+        text: `已登记：${created.business_date} · ${created.category} · ${formatMoney(created.signed_amount_cny)}（已保留日期/店铺/分类，可直接继续录入下一笔）。`,
       });
       setAmountCny('');
+      setOrderRef('');
       setPurchaseRef('');
       setNote('');
       void qc.invalidateQueries({ queryKey: ['ledger'] });
@@ -121,6 +145,16 @@ export function LedgerPage() {
     onError: (err) => setReceipt({ tone: 'rose', text: extractErrorMessage(err) }),
   });
 
+  const exportUrl = useMemo(() => {
+    const sp = new URLSearchParams();
+    if (filterStore) sp.set('store_id', filterStore);
+    if (filterDirection) sp.set('direction', filterDirection);
+    if (filterCategory) sp.set('category', filterCategory);
+    if (q) sp.set('q', q);
+    const qs = sp.toString();
+    return qs ? `/api/ledger/export.xlsx?${qs}` : '/api/ledger/export.xlsx';
+  }, [filterStore, filterDirection, filterCategory, q]);
+
   const columns = useMemo<ColumnDef<LedgerRow>[]>(
     () => [
       {
@@ -134,23 +168,24 @@ export function LedgerPage() {
       },
       { header: '店铺 / 归属', accessorKey: 'store_name' },
       {
-        header: '分类与账务性质',
+        header: '收支分类与凭证信息',
         cell: ({ row }) => {
-          const meta = TYPE_META[row.original.entry_type] ?? { label: row.original.entry_type, tone: 'neutral' as const };
+          const r = row.original;
+          const meta = TYPE_META[r.entry_type] ?? { label: r.entry_type, tone: 'neutral' as const };
+          const extras = [
+            r.order_ref ? `订单: ${r.order_ref}` : '',
+            r.vendor_platform ? `平台: ${r.vendor_platform}` : '',
+            r.purchase_ref ? `采购单: ${r.purchase_ref}` : '',
+            r.note || '',
+          ].filter(Boolean);
           return (
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-medium text-[#18181B]">{row.original.category}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium text-[#18181B]">{r.category}</span>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
-                {row.original.is_reversed ? <Badge tone="rose">已冲销</Badge> : null}
+                {r.is_reversed ? <Badge tone="rose">已冲销</Badge> : null}
               </div>
-              {row.original.note || row.original.purchase_ref ? (
-                <div className="mt-0.5 text-[11px] text-[#8C877E]">
-                  {[row.original.purchase_ref ? `采购单: ${row.original.purchase_ref}` : '', row.original.note || '']
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              ) : null}
+              {extras.length > 0 ? <div className="mt-0.5 text-[11px] text-[#8C877E]">{extras.join(' · ')}</div> : null}
             </div>
           );
         },
@@ -193,9 +228,9 @@ export function LedgerPage() {
   return (
     <PageLayout
       title="资金账本（运营收支）"
-      subtitle="严格区分「站外运营费用」与「采购货款 / 备用金调拨」· 仅站外运营费用计入综合经营净利，防止与 SKU 成本重复扣减"
+      subtitle="沿用标准运营收支分类 · 「采购费用」与「备用金拨入」自动排除在综合净利外（不与 SKU 成本重复扣减），其余运营支出自动计入"
       actions={
-        <a href="/api/ledger/export.xlsx" download>
+        <a href={exportUrl} download>
           <Button variant="secondary">
             <Download className="h-3.5 w-3.5" />
             导出账本 Excel
@@ -214,13 +249,13 @@ export function LedgerPage() {
           </div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">站外运营费用（计入净利）</div>
+          <div className="text-[11px] text-[#8C877E]">站外运营支出（计入净利）</div>
           <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-amber-800">
             {formatMoney(s?.operating_expense_cny)}
           </div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">采购货款支出（不重复扣）</div>
+          <div className="text-[11px] text-[#8C877E]">采购费用（不重复扣减）</div>
           <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-[#57534E]">
             {formatMoney(s?.purchase_payment_cny)}
           </div>
@@ -236,15 +271,24 @@ export function LedgerPage() {
       {/* Continuous Quick-Entry Card */}
       {canWrite ? (
         <Card className="p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#18181B]">快速连续记账</span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#18181B]">快速连续记账</span>
+              <span className="text-[11px] text-[#8C877E]">
+                {direction === 'outflow'
+                  ? isPurchase
+                    ? '采购费用可填写订单号、采购平台与采购单号'
+                    : '运营支出自动计入站外运营费用'
+                  : '收入/备用金默认归属公司资金账户'}
+              </span>
+            </div>
             <Segmented
               size="small"
               value={direction}
               onChange={(v) => {
                 const d = v as 'outflow' | 'inflow';
                 setDirection(d);
-                setEntryType(d === 'inflow' ? 'reserve_transfer' : 'operating_expense');
+                setCategory(d === 'inflow' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0]);
               }}
               options={[
                 { label: '记一笔支出', value: 'outflow' },
@@ -257,88 +301,131 @@ export function LedgerPage() {
               e.preventDefault();
               createMutation.mutate();
             }}
-            className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6"
+            className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12"
           >
-            <Input type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} required />
-            <Select value={entryStoreId} onChange={(e) => setEntryStoreId(e.target.value)}>
-              <option value="">公司公账/通用</option>
-              {(storesQuery.data ?? []).map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.name}
-                </option>
-              ))}
-            </Select>
-            <Select value={entryType} onChange={(e) => setEntryType(e.target.value as any)}>
-              {direction === 'outflow' ? (
-                <>
-                  <option value="operating_expense">站外运营费(入P&L)</option>
-                  <option value="purchase_payment">采购货款(不重扣)</option>
-                  <option value="reserve_transfer">备用金调拨</option>
-                </>
-              ) : (
-                <>
-                  <option value="reserve_transfer">备用金拨入</option>
-                  <option value="other_income">其他营业外收入</option>
-                </>
-              )}
-            </Select>
-            <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="分类（如人工/房租/包材）" required />
-            <Input
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={amountCny}
-              onChange={(e) => setAmountCny(e.target.value)}
-              placeholder="金额 CNY"
-              required
-            />
-            <Button type="submit" disabled={createMutation.isPending}>
-              <Plus className="h-3.5 w-3.5" />
-              保存并继续
-            </Button>
-            <Input
-              className="lg:col-span-2"
-              value={purchaseRef}
-              onChange={(e) => setPurchaseRef(e.target.value)}
-              placeholder="采购单号 / 订单号（选填）"
-            />
-            <Input
-              className="lg:col-span-4"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="备注说明（选填）"
-            />
+            <div className="lg:col-span-2">
+              <Input type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} required />
+            </div>
+            {direction === 'outflow' ? (
+              <div className="lg:col-span-2">
+                <AntSelect
+                  showSearch
+                  allowClear
+                  placeholder="归属店铺（可选）"
+                  value={entryStoreId || undefined}
+                  onChange={(v) => setEntryStoreId(v || '')}
+                  style={{ width: '100%' }}
+                  optionFilterProp="label"
+                  options={(storesQuery.data ?? []).map((st) => ({ value: st.id, label: st.name }))}
+                />
+              </div>
+            ) : null}
+            <div className={direction === 'outflow' ? 'lg:col-span-3' : 'lg:col-span-4'}>
+              <AntSelect
+                value={category}
+                onChange={(v) => setCategory(v)}
+                style={{ width: '100%' }}
+                options={currentCategories.map((c) => ({ value: c, label: c }))}
+              />
+            </div>
+            <div className={direction === 'outflow' ? 'lg:col-span-3' : 'lg:col-span-4'}>
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={amountCny}
+                onChange={(e) => setAmountCny(e.target.value)}
+                placeholder="金额（人民币 CNY）"
+                required
+              />
+            </div>
+            <div className="lg:col-span-2">
+              <Button type="submit" className="w-full" disabled={createMutation.isPending}>
+                <Plus className="h-3.5 w-3.5" />
+                保存并继续
+              </Button>
+            </div>
+
+            {isPurchase ? (
+              <>
+                <div className="lg:col-span-3">
+                  <Input
+                    value={orderRef}
+                    onChange={(e) => setOrderRef(e.target.value)}
+                    placeholder="Lotmi 订单号（选填）"
+                  />
+                </div>
+                <div className="lg:col-span-2">
+                  <Input
+                    value={vendorPlatform}
+                    onChange={(e) => setVendorPlatform(e.target.value)}
+                    placeholder="采购平台（如 1688、拼多多）"
+                  />
+                </div>
+                <div className="lg:col-span-3">
+                  <Input
+                    value={purchaseRef}
+                    onChange={(e) => setPurchaseRef(e.target.value)}
+                    placeholder="采购单号（选填）"
+                  />
+                </div>
+                <div className="lg:col-span-4">
+                  <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="备注说明（选填）" />
+                </div>
+              </>
+            ) : (
+              <div className="lg:col-span-12">
+                <Input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="用途、经办事项或补充说明（选填）"
+                />
+              </div>
+            )}
           </form>
         </Card>
       ) : null}
 
       <FilterBar>
-        <div className="relative w-56">
+        <div className="relative w-52">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#8C877E]" />
-          <Input className="pl-8" placeholder="搜索分类 / 备注 / 单号" value={q} onChange={(e) => set({ q: e.target.value })} />
+          <Input
+            className="pl-8"
+            placeholder="搜索分类 / 备注 / 订单或采购单号"
+            value={q}
+            onChange={(e) => set({ q: e.target.value })}
+          />
         </div>
         <AntSelect
           showSearch
           allowClear
-          placeholder="全部归属"
+          placeholder="全部归属店铺"
           value={filterStore || undefined}
           onChange={(v) => set({ store_id: v || null })}
-          style={{ minWidth: 160 }}
+          style={{ width: 150 }}
           optionFilterProp="label"
           options={(storesQuery.data ?? []).map((st) => ({ value: st.id, label: st.name }))}
         />
         <AntSelect
           allowClear
-          placeholder="全部性质"
-          value={filterType || undefined}
-          onChange={(v) => set({ entry_type: v || null })}
-          style={{ width: 170 }}
+          placeholder="全部方向"
+          value={filterDirection || undefined}
+          onChange={(v) => set({ direction: v || null })}
+          style={{ width: 112 }}
           options={[
-            { value: 'operating_expense', label: '站外运营费用' },
-            { value: 'purchase_payment', label: '采购货款支出' },
-            { value: 'reserve_transfer', label: '备用金调拨' },
-            { value: 'other_income', label: '其他收入' },
+            { value: 'outflow', label: '支出' },
+            { value: 'inflow', label: '收入/拨入' },
           ]}
+        />
+        <AntSelect
+          showSearch
+          allowClear
+          placeholder="按实际分类筛选"
+          value={filterCategory || undefined}
+          onChange={(v) => set({ category: v || null })}
+          style={{ width: 150 }}
+          optionFilterProp="label"
+          options={ALL_CATEGORIES.map((c) => ({ value: c, label: c }))}
         />
       </FilterBar>
 

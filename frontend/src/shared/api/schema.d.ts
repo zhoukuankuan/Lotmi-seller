@@ -980,7 +980,7 @@ export interface components {
              */
             business_date: string;
             direction: components["schemas"]["LedgerDirection"];
-            entry_type: components["schemas"]["LedgerEntryType"];
+            entry_type?: components["schemas"]["LedgerEntryType"] | null;
             /** Category */
             category: string;
             /** Amount Cny */
@@ -3379,6 +3379,7 @@ export interface operations {
                 store_id?: string | null;
                 direction?: components["schemas"]["LedgerDirection"] | null;
                 entry_type?: components["schemas"]["LedgerEntryType"] | null;
+                category?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 q?: string | null;
@@ -3516,6 +3517,7 @@ export interface operations {
                 store_id?: string | null;
                 direction?: components["schemas"]["LedgerDirection"] | null;
                 entry_type?: components["schemas"]["LedgerEntryType"] | null;
+                category?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
                 q?: string | null;

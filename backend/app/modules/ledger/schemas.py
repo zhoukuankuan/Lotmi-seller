@@ -10,7 +10,7 @@ class LedgerCreateRequest(BaseModel):
     store_id: str | None = None
     business_date: date
     direction: LedgerDirection
-    entry_type: LedgerEntryType
+    entry_type: LedgerEntryType | None = None
     category: str = Field(min_length=1, max_length=80)
     amount_cny: Decimal = Field(gt=0)
     order_ref: str | None = Field(default=None, max_length=120)

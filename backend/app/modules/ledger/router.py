@@ -27,6 +27,29 @@ from .schemas import (
 
 router = APIRouter(prefix="/api/ledger", tags=["ledger"])
 
+INCOME_CATEGORIES = ("备用金拨入", "报销到账", "退款返还", "其他收入")
+PURCHASE_CATEGORY = "采购费用"
+EXPENSE_CATEGORIES = (
+    PURCHASE_CATEGORY,
+    "物流运费",
+    "广告充值",
+    "包装耗材",
+    "售后退款",
+    "样品与选品",
+    "运营服务费",
+    "日常杂费",
+    "其他支出",
+)
+
+
+def derive_entry_type(direction: LedgerDirection, category: str) -> LedgerEntryType:
+    cat = category.strip()
+    if direction == LedgerDirection.inflow:
+        return LedgerEntryType.reserve_transfer if cat == "备用金拨入" else LedgerEntryType.other_income
+    if cat in {PURCHASE_CATEGORY, "采购垫付"}:
+        return LedgerEntryType.purchase_payment
+    return LedgerEntryType.operating_expense
+
 
 def _signed(e: CashLedgerEntry) -> Decimal:
     amt = Decimal(e.amount_cny)
@@ -62,6 +85,7 @@ def _apply_filters(
     store_id: str | None,
     direction: LedgerDirection | None,
     entry_type: LedgerEntryType | None,
+    category: str | None,
     date_from: date | None,
     date_to: date | None,
     q: str | None,
@@ -72,6 +96,8 @@ def _apply_filters(
         stmt = stmt.where(CashLedgerEntry.direction == direction)
     if entry_type:
         stmt = stmt.where(CashLedgerEntry.entry_type == entry_type)
+    if category and category.strip():
+        stmt = stmt.where(CashLedgerEntry.category == category.strip())
     if date_from:
         stmt = stmt.where(CashLedgerEntry.business_date >= date_from)
     if date_to:
@@ -84,6 +110,7 @@ def _apply_filters(
                 CashLedgerEntry.note.ilike(kw),
                 CashLedgerEntry.order_ref.ilike(kw),
                 CashLedgerEntry.purchase_ref.ilike(kw),
+                CashLedgerEntry.vendor_platform.ilike(kw),
             )
         )
     return stmt
@@ -94,6 +121,7 @@ def list_ledger_entries(
     store_id: str | None = Query(default=None),
     direction: LedgerDirection | None = Query(default=None),
     entry_type: LedgerEntryType | None = Query(default=None),
+    category: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     q: str | None = Query(default=None),
@@ -107,6 +135,7 @@ def list_ledger_entries(
         store_id=store_id,
         direction=direction,
         entry_type=entry_type,
+        category=category,
         date_from=date_from,
         date_to=date_to,
         q=q,
@@ -147,6 +176,7 @@ def list_ledger_entries(
         store_id=store_id,
         direction=direction,
         entry_type=entry_type,
+        category=category,
         date_from=date_from,
         date_to=date_to,
         q=q,
@@ -190,11 +220,12 @@ def create_ledger_entry(
 ) -> LedgerEntryResponse:
     if body.store_id and not db.get(Store, body.store_id):
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
+    resolved_type = body.entry_type or derive_entry_type(body.direction, body.category)
     entry = CashLedgerEntry(
         store_id=body.store_id or None,
         business_date=body.business_date,
         direction=body.direction,
-        entry_type=body.entry_type,
+        entry_type=resolved_type,
         category=body.category.strip(),
         amount_cny=body.amount_cny,
         order_ref=(body.order_ref or "").strip() or None,
@@ -300,6 +331,7 @@ def export_ledger_excel(
     store_id: str | None = Query(default=None),
     direction: LedgerDirection | None = Query(default=None),
     entry_type: LedgerEntryType | None = Query(default=None),
+    category: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     q: str | None = Query(default=None),
@@ -311,6 +343,7 @@ def export_ledger_excel(
         store_id=store_id,
         direction=direction,
         entry_type=entry_type,
+        category=category,
         date_from=date_from,
         date_to=date_to,
         q=q,
