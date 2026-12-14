@@ -1,0 +1,331 @@
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.audit import record_audit
+from app.core.database import get_db
+from app.core.decimal_utils import dec_str, q_money, q_rate
+from app.core.exceptions import AppError
+from app.core.time_utils import month_to_date_range, utcnow
+from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.models import UserRole
+from app.modules.stores.models import Store
+
+from .models import AccountingPeriodLock, PayoutRecord, SettlementStatement
+from .schemas import (
+    MonthlySettlementResponse,
+    PayoutConfirmRequest,
+    PayoutCreateRequest,
+    PayoutResponse,
+    PeriodLockRequest,
+    PeriodLockResponse,
+    StatementCreateRequest,
+    StatementResponse,
+)
+from .service import build_monthly_settlement, export_settlement_workbook, sync_cogs_entries_for_month
+
+router = APIRouter(prefix="/api/settlement", tags=["settlement"])
+
+
+def _serialize_payout(p: PayoutRecord, store_name: str) -> PayoutResponse:
+    comp_rate = None
+    if p.confirmed_cny and Decimal(p.confirmed_cny) > 0 and p.currency.upper() != "CNY":
+        r = q_rate(Decimal(p.amount_original) / Decimal(p.confirmed_cny))
+        comp_rate = f"{r:.6f}".rstrip("0").rstrip(".") if r else None
+    return PayoutResponse(
+        id=p.id,
+        store_id=p.store_id,
+        store_name=store_name,
+        payout_date=p.payout_date,
+        currency=p.currency,
+        amount_original=dec_str(p.amount_original) or "0.00",
+        confirmed_cny=dec_str(p.confirmed_cny) if p.confirmed_cny is not None else None,
+        comparison_rate=comp_rate,
+        statement_id=p.statement_id,
+        source=p.source,
+        updated_at=p.updated_at,
+    )
+
+
+@router.get("/monthly", response_model=MonthlySettlementResponse)
+def get_monthly_settlement(
+    period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    store_id: str | None = Query(default=None),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> MonthlySettlementResponse:
+    data = build_monthly_settlement(db, period_month, store_id)
+    return MonthlySettlementResponse(**data)
+
+
+@router.post("/cogs/sync", response_model=dict)
+def trigger_cogs_sync(
+    body: PeriodLockRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> dict:
+    res = sync_cogs_entries_for_month(db, body.store_id, body.period_month)
+    record_audit(
+        db,
+        actor=actor,
+        action="settlement.cogs_sync",
+        resource_type="settlement",
+        resource_id=f"{body.store_id}:{body.period_month}",
+        detail=res,
+    )
+    db.commit()
+    return res
+
+
+@router.get("/payouts", response_model=list[PayoutResponse])
+def list_payouts(
+    period_month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    store_id: str | None = Query(default=None),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> list[PayoutResponse]:
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    stmt = select(PayoutRecord)
+    if store_id:
+        stmt = stmt.where(PayoutRecord.store_id == store_id)
+    if period_month:
+        start_d, end_d = month_to_date_range(period_month)
+        stmt = stmt.where(PayoutRecord.payout_date >= start_d, PayoutRecord.payout_date <= end_d)
+    rows = db.scalars(stmt.order_by(PayoutRecord.payout_date.desc(), PayoutRecord.created_at.desc())).all()
+    return [_serialize_payout(p, store_names.get(p.store_id, p.store_id)) for p in rows]
+
+
+@router.post("/payouts", response_model=PayoutResponse, status_code=201)
+def create_payout(
+    body: PayoutCreateRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> PayoutResponse:
+    store = db.get(Store, body.store_id)
+    if not store:
+        raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
+    if body.idempotency_key:
+        dup = db.scalar(select(PayoutRecord).where(PayoutRecord.idempotency_key == body.idempotency_key))
+        if dup:
+            return _serialize_payout(dup, store.name)
+
+    rec = PayoutRecord(
+        store_id=body.store_id,
+        payout_date=body.payout_date,
+        currency=body.currency.upper(),
+        amount_original=body.amount_original,
+        confirmed_cny=body.confirmed_cny,
+        statement_id=body.statement_id,
+        idempotency_key=body.idempotency_key,
+        source="manual",
+    )
+    db.add(rec)
+    db.flush()
+    record_audit(
+        db,
+        actor=actor,
+        action="payout.create",
+        resource_type="payout",
+        resource_id=rec.id,
+        detail={"store_id": rec.store_id, "amount_original": str(rec.amount_original), "confirmed_cny": str(rec.confirmed_cny)},
+    )
+    db.commit()
+    db.refresh(rec)
+    return _serialize_payout(rec, store.name)
+
+
+@router.patch("/payouts/{payout_id}", response_model=PayoutResponse)
+def confirm_payout(
+    payout_id: str,
+    body: PayoutConfirmRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> PayoutResponse:
+    rec = db.get(PayoutRecord, payout_id)
+    if not rec:
+        raise AppError("回款记录不存在", status_code=404, code="PAYOUT_NOT_FOUND")
+    if body.confirmed_cny is not None:
+        rec.confirmed_cny = body.confirmed_cny
+    if body.statement_id is not None:
+        rec.statement_id = body.statement_id or None
+    record_audit(
+        db,
+        actor=actor,
+        action="payout.confirm",
+        resource_type="payout",
+        resource_id=rec.id,
+        detail={"confirmed_cny": str(rec.confirmed_cny), "statement_id": rec.statement_id},
+    )
+    db.commit()
+    db.refresh(rec)
+    store = db.get(Store, rec.store_id)
+    return _serialize_payout(rec, store.name if store else rec.store_id)
+
+
+@router.post("/statements", response_model=StatementResponse, status_code=201)
+def upsert_statement(
+    body: StatementCreateRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> StatementResponse:
+    store = db.get(Store, body.store_id)
+    if not store:
+        raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
+    diff = q_money((body.begin_balance + body.accrued_amount - body.payout_amount) - body.end_balance) or Decimal("0")
+
+    existing = db.scalar(
+        select(SettlementStatement).where(
+            SettlementStatement.store_id == body.store_id,
+            SettlementStatement.period_begin == body.period_begin,
+            SettlementStatement.period_end == body.period_end,
+            SettlementStatement.currency == body.currency.upper(),
+        )
+    )
+    if existing:
+        existing.begin_balance = body.begin_balance
+        existing.accrued_amount = body.accrued_amount
+        existing.payout_amount = body.payout_amount
+        existing.end_balance = body.end_balance
+        existing.reconciliation_diff = diff
+        st = existing
+    else:
+        st = SettlementStatement(
+            store_id=body.store_id,
+            period_begin=body.period_begin,
+            period_end=body.period_end,
+            currency=body.currency.upper(),
+            begin_balance=body.begin_balance,
+            accrued_amount=body.accrued_amount,
+            payout_amount=body.payout_amount,
+            end_balance=body.end_balance,
+            reconciliation_diff=diff,
+            source="manual",
+        )
+        db.add(st)
+    db.flush()
+    record_audit(
+        db,
+        actor=actor,
+        action="statement.upsert",
+        resource_type="settlement_statement",
+        resource_id=st.id,
+        detail={"period": f"{st.period_begin}..{st.period_end}", "diff": str(diff)},
+    )
+    db.commit()
+    db.refresh(st)
+    return StatementResponse(
+        id=st.id,
+        store_id=st.store_id,
+        store_name=store.name,
+        period_begin=st.period_begin,
+        period_end=st.period_end,
+        currency=st.currency,
+        begin_balance=dec_str(st.begin_balance) or "0.00",
+        accrued_amount=dec_str(st.accrued_amount) or "0.00",
+        payout_amount=dec_str(st.payout_amount) or "0.00",
+        end_balance=dec_str(st.end_balance) or "0.00",
+        reconciliation_diff=dec_str(st.reconciliation_diff) or "0.00",
+        is_balanced=abs(Decimal(st.reconciliation_diff)) <= Decimal("0.05"),
+        source=st.source,
+    )
+
+
+@router.post("/lock", response_model=PeriodLockResponse)
+def lock_period(
+    body: PeriodLockRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> PeriodLockResponse:
+    lock = db.scalar(
+        select(AccountingPeriodLock).where(
+            AccountingPeriodLock.store_id == body.store_id,
+            AccountingPeriodLock.period_month == body.period_month,
+        )
+    )
+    now = utcnow()
+    if lock:
+        lock.is_locked = True
+        lock.locked_by = actor.username
+        lock.locked_at = now
+    else:
+        lock = AccountingPeriodLock(
+            store_id=body.store_id,
+            period_month=body.period_month,
+            is_locked=True,
+            locked_by=actor.username,
+            locked_at=now,
+        )
+        db.add(lock)
+    record_audit(
+        db,
+        actor=actor,
+        action="settlement.period_lock",
+        resource_type="accounting_period_lock",
+        resource_id=f"{body.store_id}:{body.period_month}",
+    )
+    db.commit()
+    db.refresh(lock)
+    return PeriodLockResponse(
+        store_id=lock.store_id,
+        period_month=lock.period_month,
+        is_locked=lock.is_locked,
+        locked_by=lock.locked_by,
+        locked_at=lock.locked_at,
+        unlocked_by=lock.unlocked_by,
+        unlocked_at=lock.unlocked_at,
+    )
+
+
+@router.post("/unlock", response_model=PeriodLockResponse)
+def unlock_period(
+    body: PeriodLockRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin)),
+    db: Session = Depends(get_db),
+) -> PeriodLockResponse:
+    lock = db.scalar(
+        select(AccountingPeriodLock).where(
+            AccountingPeriodLock.store_id == body.store_id,
+            AccountingPeriodLock.period_month == body.period_month,
+        )
+    )
+    if not lock:
+        raise AppError("该月份尚未关账", status_code=404, code="PERIOD_NOT_LOCKED")
+    lock.is_locked = False
+    lock.unlocked_by = actor.username
+    lock.unlocked_at = utcnow()
+    record_audit(
+        db,
+        actor=actor,
+        action="settlement.period_unlock",
+        resource_type="accounting_period_lock",
+        resource_id=f"{body.store_id}:{body.period_month}",
+    )
+    db.commit()
+    db.refresh(lock)
+    return PeriodLockResponse(
+        store_id=lock.store_id,
+        period_month=lock.period_month,
+        is_locked=lock.is_locked,
+        locked_by=lock.locked_by,
+        locked_at=lock.locked_at,
+        unlocked_by=lock.unlocked_by,
+        unlocked_at=lock.unlocked_at,
+    )
+
+
+@router.get("/export.xlsx")
+def export_settlement_excel(
+    period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    store_id: str | None = Query(default=None),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+):
+    content = export_settlement_workbook(db, period_month, store_id)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=lotmi_settlement_{period_month}.xlsx"},
+    )

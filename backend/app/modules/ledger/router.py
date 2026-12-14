@@ -1,0 +1,317 @@
+import io
+from datetime import date
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+from openpyxl import Workbook
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.audit import record_audit
+from app.core.database import get_db
+from app.core.decimal_utils import dec_str
+from app.core.exceptions import AppError
+from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.models import UserRole
+from app.modules.stores.models import Store
+
+from .models import CashLedgerEntry, LedgerDirection, LedgerEntryType
+from .schemas import (
+    LedgerCreateRequest,
+    LedgerEntryResponse,
+    LedgerListResponse,
+    LedgerSummaryResponse,
+    LedgerUpdateRequest,
+)
+
+router = APIRouter(prefix="/api/ledger", tags=["ledger"])
+
+
+def _signed(e: CashLedgerEntry) -> Decimal:
+    amt = Decimal(e.amount_cny)
+    return amt if e.direction == LedgerDirection.inflow else -amt
+
+
+def _serialize(e: CashLedgerEntry, store_names: dict[str, str]) -> LedgerEntryResponse:
+    signed = _signed(e)
+    return LedgerEntryResponse(
+        id=e.id,
+        store_id=e.store_id,
+        store_name=store_names.get(e.store_id) if e.store_id else "公司公账/通用",
+        business_date=e.business_date,
+        direction=e.direction,
+        entry_type=e.entry_type,
+        category=e.category,
+        amount_cny=dec_str(e.amount_cny) or "0.00",
+        signed_amount_cny=dec_str(signed) or "0.00",
+        order_ref=e.order_ref,
+        purchase_ref=e.purchase_ref,
+        vendor_platform=e.vendor_platform,
+        note=e.note,
+        is_reversed=e.is_reversed,
+        reversed_entry_id=e.reversed_entry_id,
+        created_by=e.created_by,
+        created_at=e.created_at,
+    )
+
+
+def _apply_filters(
+    stmt,
+    *,
+    store_id: str | None,
+    direction: LedgerDirection | None,
+    entry_type: LedgerEntryType | None,
+    date_from: date | None,
+    date_to: date | None,
+    q: str | None,
+):
+    if store_id:
+        stmt = stmt.where(CashLedgerEntry.store_id == store_id)
+    if direction:
+        stmt = stmt.where(CashLedgerEntry.direction == direction)
+    if entry_type:
+        stmt = stmt.where(CashLedgerEntry.entry_type == entry_type)
+    if date_from:
+        stmt = stmt.where(CashLedgerEntry.business_date >= date_from)
+    if date_to:
+        stmt = stmt.where(CashLedgerEntry.business_date <= date_to)
+    if q and q.strip():
+        kw = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                CashLedgerEntry.category.ilike(kw),
+                CashLedgerEntry.note.ilike(kw),
+                CashLedgerEntry.order_ref.ilike(kw),
+                CashLedgerEntry.purchase_ref.ilike(kw),
+            )
+        )
+    return stmt
+
+
+@router.get("", response_model=LedgerListResponse)
+def list_ledger_entries(
+    store_id: str | None = Query(default=None),
+    direction: LedgerDirection | None = Query(default=None),
+    entry_type: LedgerEntryType | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    q: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=200),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> LedgerListResponse:
+    filtered = _apply_filters(
+        select(CashLedgerEntry),
+        store_id=store_id,
+        direction=direction,
+        entry_type=entry_type,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+    )
+    total = db.scalar(select(func.count()).select_from(filtered.subquery())) or 0
+    all_rows = db.scalars(filtered).all()
+
+    inflow = outflow = op_exp = purchase_pay = reserve_in = Decimal("0")
+    for e in all_rows:
+        amt = Decimal(e.amount_cny)
+        if e.direction == LedgerDirection.inflow:
+            inflow += amt
+            if e.entry_type == LedgerEntryType.reserve_transfer:
+                reserve_in += amt
+        else:
+            outflow += amt
+            if e.entry_type == LedgerEntryType.operating_expense:
+                op_exp += amt
+            elif e.entry_type == LedgerEntryType.purchase_payment:
+                purchase_pay += amt
+
+    paged = db.scalars(
+        filtered.order_by(CashLedgerEntry.business_date.desc(), CashLedgerEntry.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+
+    return LedgerListResponse(
+        items=[_serialize(e, store_names) for e in paged],
+        summary=LedgerSummaryResponse(
+            total_inflow_cny=dec_str(inflow) or "0.00",
+            total_outflow_cny=dec_str(outflow) or "0.00",
+            net_balance_cny=dec_str(inflow - outflow) or "0.00",
+            operating_expense_cny=dec_str(op_exp) or "0.00",
+            purchase_payment_cny=dec_str(purchase_pay) or "0.00",
+            reserve_inflow_cny=dec_str(reserve_in) or "0.00",
+        ),
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post("", response_model=LedgerEntryResponse, status_code=201)
+def create_ledger_entry(
+    body: LedgerCreateRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> LedgerEntryResponse:
+    if body.store_id and not db.get(Store, body.store_id):
+        raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
+    entry = CashLedgerEntry(
+        store_id=body.store_id or None,
+        business_date=body.business_date,
+        direction=body.direction,
+        entry_type=body.entry_type,
+        category=body.category.strip(),
+        amount_cny=body.amount_cny,
+        order_ref=(body.order_ref or "").strip() or None,
+        purchase_ref=(body.purchase_ref or "").strip() or None,
+        vendor_platform=(body.vendor_platform or "").strip() or None,
+        note=(body.note or "").strip() or None,
+        created_by=actor.username,
+    )
+    db.add(entry)
+    db.flush()
+    record_audit(
+        db,
+        actor=actor,
+        action="ledger.create",
+        resource_type="cash_ledger_entry",
+        resource_id=entry.id,
+        detail={"direction": entry.direction.value, "entry_type": entry.entry_type.value, "amount_cny": str(entry.amount_cny)},
+    )
+    db.commit()
+    db.refresh(entry)
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    return _serialize(entry, store_names)
+
+
+@router.patch("/{entry_id}", response_model=LedgerEntryResponse)
+def update_ledger_entry(
+    entry_id: str,
+    body: LedgerUpdateRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> LedgerEntryResponse:
+    entry = db.get(CashLedgerEntry, entry_id)
+    if not entry:
+        raise AppError("资金流水不存在", status_code=404, code="LEDGER_NOT_FOUND")
+    if entry.is_reversed or entry.reversed_entry_id:
+        raise AppError("已冲销或冲销产生的凭证不可直接修改", status_code=400, code="LEDGER_LOCKED")
+    for field in ("business_date", "category", "amount_cny", "order_ref", "purchase_ref", "vendor_platform", "note"):
+        val = getattr(body, field)
+        if val is not None:
+            setattr(entry, field, val.strip() if isinstance(val, str) else val)
+    record_audit(
+        db,
+        actor=actor,
+        action="ledger.update",
+        resource_type="cash_ledger_entry",
+        resource_id=entry.id,
+        detail={"amount_cny": str(entry.amount_cny), "category": entry.category},
+    )
+    db.commit()
+    db.refresh(entry)
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    return _serialize(entry, store_names)
+
+
+@router.post("/{entry_id}/reverse", response_model=LedgerEntryResponse, status_code=201)
+def reverse_ledger_entry(
+    entry_id: str,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> LedgerEntryResponse:
+    orig = db.get(CashLedgerEntry, entry_id)
+    if not orig:
+        raise AppError("资金流水不存在", status_code=404, code="LEDGER_NOT_FOUND")
+    if orig.is_reversed:
+        raise AppError("该笔流水已冲销，请勿重复操作", status_code=409, code="ALREADY_REVERSED")
+
+    orig.is_reversed = True
+    counter = CashLedgerEntry(
+        store_id=orig.store_id,
+        business_date=orig.business_date,
+        direction=(
+            LedgerDirection.outflow if orig.direction == LedgerDirection.inflow else LedgerDirection.inflow
+        ),
+        entry_type=orig.entry_type,
+        category=f"{orig.category}（冲销）",
+        amount_cny=orig.amount_cny,
+        order_ref=orig.order_ref,
+        purchase_ref=orig.purchase_ref,
+        vendor_platform=orig.vendor_platform,
+        note=f"审计冲销原流水 {orig.id[:8]}",
+        is_reversed=False,
+        reversed_entry_id=orig.id,
+        created_by=actor.username,
+    )
+    db.add(counter)
+    db.flush()
+    record_audit(
+        db,
+        actor=actor,
+        action="ledger.reverse",
+        resource_type="cash_ledger_entry",
+        resource_id=orig.id,
+        detail={"counter_entry_id": counter.id, "amount_cny": str(orig.amount_cny)},
+    )
+    db.commit()
+    db.refresh(counter)
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    return _serialize(counter, store_names)
+
+
+@router.get("/export.xlsx")
+def export_ledger_excel(
+    store_id: str | None = Query(default=None),
+    direction: LedgerDirection | None = Query(default=None),
+    entry_type: LedgerEntryType | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    q: str | None = Query(default=None),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+):
+    filtered = _apply_filters(
+        select(CashLedgerEntry),
+        store_id=store_id,
+        direction=direction,
+        entry_type=entry_type,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+    )
+    rows = db.scalars(filtered.order_by(CashLedgerEntry.business_date.desc())).all()
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "资金账本流水"
+    ws.append(["业务日期", "店铺", "方向", "账务性质", "分类", "金额(CNY)", "订单号", "采购单号", "采购平台", "状态", "备注", "登记人"])
+    for e in rows:
+        ws.append([
+            e.business_date.isoformat(),
+            store_names.get(e.store_id, "公司公账/通用") if e.store_id else "公司公账/通用",
+            "收入" if e.direction == LedgerDirection.inflow else "支出",
+            e.entry_type.value,
+            e.category,
+            float(_signed(e)),
+            e.order_ref or "",
+            e.purchase_ref or "",
+            e.vendor_platform or "",
+            "已冲销" if e.is_reversed else ("冲销凭证" if e.reversed_entry_id else "有效"),
+            e.note or "",
+            e.created_by,
+        ])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": "attachment; filename=lotmi_cash_ledger.xlsx"},
+    )

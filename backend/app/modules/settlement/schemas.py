@@ -1,0 +1,126 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, Field
+
+from .models import CogsEntryKind, CogsStatus
+
+
+class StatementCreateRequest(BaseModel):
+    store_id: str
+    period_begin: date
+    period_end: date
+    currency: str = Field(default="RUB", min_length=3, max_length=3)
+    begin_balance: Decimal = Decimal("0")
+    accrued_amount: Decimal = Decimal("0")
+    payout_amount: Decimal = Decimal("0")
+    end_balance: Decimal = Decimal("0")
+
+
+class StatementResponse(BaseModel):
+    id: str
+    store_id: str
+    store_name: str
+    period_begin: date
+    period_end: date
+    currency: str
+    begin_balance: str
+    accrued_amount: str
+    payout_amount: str
+    end_balance: str
+    reconciliation_diff: str
+    is_balanced: bool
+    source: str
+
+
+class PayoutCreateRequest(BaseModel):
+    store_id: str
+    payout_date: date
+    currency: str = Field(default="RUB", min_length=3, max_length=3)
+    amount_original: Decimal = Field(gt=0)
+    confirmed_cny: Decimal | None = Field(default=None, gt=0)
+    statement_id: str | None = None
+    idempotency_key: str | None = Field(default=None, max_length=120)
+
+
+class PayoutConfirmRequest(BaseModel):
+    confirmed_cny: Decimal | None = Field(default=None, gt=0)
+    statement_id: str | None = None
+
+
+class PayoutResponse(BaseModel):
+    id: str
+    store_id: str
+    store_name: str
+    payout_date: date
+    currency: str
+    amount_original: str
+    confirmed_cny: str | None
+    comparison_rate: str | None  # 1 CNY = ? original currency
+    statement_id: str | None
+    source: str
+    updated_at: datetime
+
+
+class CogsEntryResponse(BaseModel):
+    id: str
+    store_id: str
+    posting_number: str
+    sku: str
+    recognition_month: str
+    entry_kind: CogsEntryKind
+    quantity_signed: int
+    unit_cost_cny: str | None
+    total_cost_cny: str | None
+    status: CogsStatus
+    note: str | None
+
+
+class PeriodLockRequest(BaseModel):
+    store_id: str
+    period_month: str = Field(pattern=r"^\d{4}-\d{2}$")
+
+
+class PeriodLockResponse(BaseModel):
+    store_id: str
+    period_month: str
+    is_locked: bool
+    locked_by: str | None
+    locked_at: datetime | None
+    unlocked_by: str | None
+    unlocked_at: datetime | None
+
+
+class RealizationDiffSummary(BaseModel):
+    report_line_count: int
+    realization_net_total: str
+    accrual_order_net_total: str
+    diff_amount: str
+    currency: str
+
+
+class MonthlySettlementResponse(BaseModel):
+    period_month: str
+    store_id: str | None
+    is_locked: bool
+    fx_rate_used: str | None
+    fx_rate_source: str  # weighted_payout | reference_estimate | missing
+    is_estimated_rate: bool
+    order_sales_original: str
+    order_fees_original: str
+    store_fees_original: str
+    net_accrual_original: str
+    net_accrual_cny: str | None
+    accounted_cogs_cny: str
+    settlement_net_profit_cny: str | None
+    confirmed_payout_cny: str
+    fx_payout_diff_cny: str | None
+    total_cogs_entries: int
+    locked_cogs_entries: int
+    pending_cost_entries: int
+    order_coverage_pct: str
+    sales_coverage_pct: str
+    pending_cost_sales_cny: str
+    statements: list[StatementResponse]
+    realization_diff: RealizationDiffSummary | None
+    cogs_entries: list[CogsEntryResponse]

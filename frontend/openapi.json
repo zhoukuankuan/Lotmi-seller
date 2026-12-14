@@ -1891,6 +1891,1023 @@
         }
       }
     },
+    "/api/settlement/monthly": {
+      "get": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Get Monthly Settlement",
+        "operationId": "get_monthly_settlement_api_settlement_monthly_get",
+        "parameters": [
+          {
+            "name": "period_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "title": "Period Month"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlySettlementResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/cogs/sync": {
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Trigger Cogs Sync",
+        "operationId": "trigger_cogs_sync_api_settlement_cogs_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodLockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Trigger Cogs Sync Api Settlement Cogs Sync Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/payouts": {
+      "get": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "List Payouts",
+        "operationId": "list_payouts_api_settlement_payouts_get",
+        "parameters": [
+          {
+            "name": "period_month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Month"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutResponse"
+                  },
+                  "title": "Response List Payouts Api Settlement Payouts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Create Payout",
+        "operationId": "create_payout_api_settlement_payouts_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/payouts/{payout_id}": {
+      "patch": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Confirm Payout",
+        "operationId": "confirm_payout_api_settlement_payouts__payout_id__patch",
+        "parameters": [
+          {
+            "name": "payout_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Payout Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/statements": {
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Upsert Statement",
+        "operationId": "upsert_statement_api_settlement_statements_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/lock": {
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Lock Period",
+        "operationId": "lock_period_api_settlement_lock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodLockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodLockResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/unlock": {
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Unlock Period",
+        "operationId": "unlock_period_api_settlement_unlock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodLockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodLockResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/export.xlsx": {
+      "get": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Export Settlement Excel",
+        "operationId": "export_settlement_excel_api_settlement_export_xlsx_get",
+        "parameters": [
+          {
+            "name": "period_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "title": "Period Month"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "List Ledger Entries",
+        "operationId": "list_ledger_entries_api_ledger_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LedgerDirection"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "entry_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LedgerEntryType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entry Type"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Create Ledger Entry",
+        "operationId": "create_ledger_entry_api_ledger_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LedgerCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEntryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/{entry_id}": {
+      "patch": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Update Ledger Entry",
+        "operationId": "update_ledger_entry_api_ledger__entry_id__patch",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LedgerUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEntryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/{entry_id}/reverse": {
+      "post": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Reverse Ledger Entry",
+        "operationId": "reverse_ledger_entry_api_ledger__entry_id__reverse_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEntryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ledger/export.xlsx": {
+      "get": {
+        "tags": [
+          "ledger"
+        ],
+        "summary": "Export Ledger Excel",
+        "operationId": "export_ledger_excel_api_ledger_export_xlsx_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LedgerDirection"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "entry_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LedgerEntryType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entry Type"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/overview": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Dashboard Overview",
+        "operationId": "get_dashboard_overview_api_dashboard_overview_get",
+        "parameters": [
+          {
+            "name": "period_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "title": "Period Month"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard/sku-economics": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Get Sku Economics",
+        "operationId": "get_sku_economics_api_dashboard_sku_economics_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkuEconomicsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/{full_path}": {
       "get": {
         "summary": "Spa Fallback",
@@ -2004,6 +3021,105 @@
         ],
         "title": "Body_upload_delivery_evidence_api_sync_stores__store_id__delivery_evidence_post"
       },
+      "CogsEntryKind": {
+        "type": "string",
+        "enum": [
+          "sale_recognition",
+          "return_reversal",
+          "cost_adjustment"
+        ],
+        "title": "CogsEntryKind"
+      },
+      "CogsEntryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "posting_number": {
+            "type": "string",
+            "title": "Posting Number"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "recognition_month": {
+            "type": "string",
+            "title": "Recognition Month"
+          },
+          "entry_kind": {
+            "$ref": "#/components/schemas/CogsEntryKind"
+          },
+          "quantity_signed": {
+            "type": "integer",
+            "title": "Quantity Signed"
+          },
+          "unit_cost_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Cny"
+          },
+          "total_cost_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cost Cny"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CogsStatus"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store_id",
+          "posting_number",
+          "sku",
+          "recognition_month",
+          "entry_kind",
+          "quantity_signed",
+          "unit_cost_cny",
+          "total_cost_cny",
+          "status",
+          "note"
+        ],
+        "title": "CogsEntryResponse"
+      },
+      "CogsStatus": {
+        "type": "string",
+        "enum": [
+          "locked",
+          "pending_cost"
+        ],
+        "title": "CogsStatus"
+      },
       "CompletenessStatus": {
         "type": "string",
         "enum": [
@@ -2012,6 +3128,139 @@
           "incomplete"
         ],
         "title": "CompletenessStatus"
+      },
+      "DashboardOverviewResponse": {
+        "properties": {
+          "period_month": {
+            "type": "string",
+            "title": "Period Month"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "order_sales_cny": {
+            "type": "string",
+            "title": "Order Sales Cny"
+          },
+          "order_profit_cny": {
+            "type": "string",
+            "title": "Order Profit Cny"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "order_coverage_pct": {
+            "type": "string",
+            "title": "Order Coverage Pct"
+          },
+          "settlement_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Profit Cny"
+          },
+          "settlement_coverage_pct": {
+            "type": "string",
+            "title": "Settlement Coverage Pct"
+          },
+          "operating_expense_cny": {
+            "type": "string",
+            "title": "Operating Expense Cny"
+          },
+          "comprehensive_net_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comprehensive Net Profit Cny"
+          },
+          "exceptions": {
+            "items": {
+              "$ref": "#/components/schemas/ExceptionTodoItem"
+            },
+            "type": "array",
+            "title": "Exceptions"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyTrendPoint"
+            },
+            "type": "array",
+            "title": "Trend"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_month",
+          "store_id",
+          "order_sales_cny",
+          "order_profit_cny",
+          "order_count",
+          "order_coverage_pct",
+          "settlement_profit_cny",
+          "settlement_coverage_pct",
+          "operating_expense_cny",
+          "comprehensive_net_profit_cny",
+          "exceptions",
+          "trend"
+        ],
+        "title": "DashboardOverviewResponse"
+      },
+      "ExceptionTodoItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "action_label": {
+            "type": "string",
+            "title": "Action Label"
+          },
+          "target_path": {
+            "type": "string",
+            "title": "Target Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "count",
+          "severity",
+          "action_label",
+          "target_path"
+        ],
+        "title": "ExceptionTodoItem"
       },
       "FeeCalcMode": {
         "type": "string",
@@ -2403,6 +3652,432 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "LedgerCreateRequest": {
+        "properties": {
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/LedgerDirection"
+          },
+          "entry_type": {
+            "$ref": "#/components/schemas/LedgerEntryType"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "amount_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Cny"
+          },
+          "order_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Ref"
+          },
+          "purchase_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Ref"
+          },
+          "vendor_platform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Platform"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "direction",
+          "entry_type",
+          "category",
+          "amount_cny"
+        ],
+        "title": "LedgerCreateRequest"
+      },
+      "LedgerDirection": {
+        "type": "string",
+        "enum": [
+          "inflow",
+          "outflow"
+        ],
+        "title": "LedgerDirection"
+      },
+      "LedgerEntryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Name"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/LedgerDirection"
+          },
+          "entry_type": {
+            "$ref": "#/components/schemas/LedgerEntryType"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "amount_cny": {
+            "type": "string",
+            "title": "Amount Cny"
+          },
+          "signed_amount_cny": {
+            "type": "string",
+            "title": "Signed Amount Cny"
+          },
+          "order_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Ref"
+          },
+          "purchase_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Ref"
+          },
+          "vendor_platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Platform"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "is_reversed": {
+            "type": "boolean",
+            "title": "Is Reversed"
+          },
+          "reversed_entry_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversed Entry Id"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store_id",
+          "store_name",
+          "business_date",
+          "direction",
+          "entry_type",
+          "category",
+          "amount_cny",
+          "signed_amount_cny",
+          "order_ref",
+          "purchase_ref",
+          "vendor_platform",
+          "note",
+          "is_reversed",
+          "reversed_entry_id",
+          "created_by",
+          "created_at"
+        ],
+        "title": "LedgerEntryResponse"
+      },
+      "LedgerEntryType": {
+        "type": "string",
+        "enum": [
+          "operating_expense",
+          "purchase_payment",
+          "reserve_transfer",
+          "other_income"
+        ],
+        "title": "LedgerEntryType"
+      },
+      "LedgerListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/LedgerSummaryResponse"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "summary",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "LedgerListResponse"
+      },
+      "LedgerSummaryResponse": {
+        "properties": {
+          "total_inflow_cny": {
+            "type": "string",
+            "title": "Total Inflow Cny"
+          },
+          "total_outflow_cny": {
+            "type": "string",
+            "title": "Total Outflow Cny"
+          },
+          "net_balance_cny": {
+            "type": "string",
+            "title": "Net Balance Cny"
+          },
+          "operating_expense_cny": {
+            "type": "string",
+            "title": "Operating Expense Cny"
+          },
+          "purchase_payment_cny": {
+            "type": "string",
+            "title": "Purchase Payment Cny"
+          },
+          "reserve_inflow_cny": {
+            "type": "string",
+            "title": "Reserve Inflow Cny"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_inflow_cny",
+          "total_outflow_cny",
+          "net_balance_cny",
+          "operating_expense_cny",
+          "purchase_payment_cny",
+          "reserve_inflow_cny"
+        ],
+        "title": "LedgerSummaryResponse"
+      },
+      "LedgerUpdateRequest": {
+        "properties": {
+          "business_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Date"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "amount_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cny"
+          },
+          "order_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Ref"
+          },
+          "purchase_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Ref"
+          },
+          "vendor_platform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor Platform"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "LedgerUpdateRequest"
+      },
       "LifecycleStage": {
         "type": "string",
         "enum": [
@@ -2450,6 +4125,209 @@
           "user"
         ],
         "title": "LoginResponse"
+      },
+      "MonthlySettlementResponse": {
+        "properties": {
+          "period_month": {
+            "type": "string",
+            "title": "Period Month"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked"
+          },
+          "fx_rate_used": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate Used"
+          },
+          "fx_rate_source": {
+            "type": "string",
+            "title": "Fx Rate Source"
+          },
+          "is_estimated_rate": {
+            "type": "boolean",
+            "title": "Is Estimated Rate"
+          },
+          "order_sales_original": {
+            "type": "string",
+            "title": "Order Sales Original"
+          },
+          "order_fees_original": {
+            "type": "string",
+            "title": "Order Fees Original"
+          },
+          "store_fees_original": {
+            "type": "string",
+            "title": "Store Fees Original"
+          },
+          "net_accrual_original": {
+            "type": "string",
+            "title": "Net Accrual Original"
+          },
+          "net_accrual_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Accrual Cny"
+          },
+          "accounted_cogs_cny": {
+            "type": "string",
+            "title": "Accounted Cogs Cny"
+          },
+          "settlement_net_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Net Profit Cny"
+          },
+          "confirmed_payout_cny": {
+            "type": "string",
+            "title": "Confirmed Payout Cny"
+          },
+          "fx_payout_diff_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Payout Diff Cny"
+          },
+          "total_cogs_entries": {
+            "type": "integer",
+            "title": "Total Cogs Entries"
+          },
+          "locked_cogs_entries": {
+            "type": "integer",
+            "title": "Locked Cogs Entries"
+          },
+          "pending_cost_entries": {
+            "type": "integer",
+            "title": "Pending Cost Entries"
+          },
+          "order_coverage_pct": {
+            "type": "string",
+            "title": "Order Coverage Pct"
+          },
+          "sales_coverage_pct": {
+            "type": "string",
+            "title": "Sales Coverage Pct"
+          },
+          "pending_cost_sales_cny": {
+            "type": "string",
+            "title": "Pending Cost Sales Cny"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/StatementResponse"
+            },
+            "type": "array",
+            "title": "Statements"
+          },
+          "realization_diff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RealizationDiffSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cogs_entries": {
+            "items": {
+              "$ref": "#/components/schemas/CogsEntryResponse"
+            },
+            "type": "array",
+            "title": "Cogs Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_month",
+          "store_id",
+          "is_locked",
+          "fx_rate_used",
+          "fx_rate_source",
+          "is_estimated_rate",
+          "order_sales_original",
+          "order_fees_original",
+          "store_fees_original",
+          "net_accrual_original",
+          "net_accrual_cny",
+          "accounted_cogs_cny",
+          "settlement_net_profit_cny",
+          "confirmed_payout_cny",
+          "fx_payout_diff_cny",
+          "total_cogs_entries",
+          "locked_cogs_entries",
+          "pending_cost_entries",
+          "order_coverage_pct",
+          "sales_coverage_pct",
+          "pending_cost_sales_cny",
+          "statements",
+          "realization_diff",
+          "cogs_entries"
+        ],
+        "title": "MonthlySettlementResponse"
+      },
+      "MonthlyTrendPoint": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "order_sales_cny": {
+            "type": "string",
+            "title": "Order Sales Cny"
+          },
+          "order_profit_cny": {
+            "type": "string",
+            "title": "Order Profit Cny"
+          },
+          "operating_expense_cny": {
+            "type": "string",
+            "title": "Operating Expense Cny"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "order_sales_cny",
+          "order_profit_cny",
+          "operating_expense_cny"
+        ],
+        "title": "MonthlyTrendPoint"
       },
       "OrderItemResponse": {
         "properties": {
@@ -3146,6 +5024,293 @@
         ],
         "title": "PaginatedResponse[UserResponse]"
       },
+      "PayoutConfirmRequest": {
+        "properties": {
+          "confirmed_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Cny"
+          },
+          "statement_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement Id"
+          }
+        },
+        "type": "object",
+        "title": "PayoutConfirmRequest"
+      },
+      "PayoutCreateRequest": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "payout_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Payout Date"
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "default": "RUB"
+          },
+          "amount_original": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount Original"
+          },
+          "confirmed_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Cny"
+          },
+          "statement_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement Id"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "payout_date",
+          "amount_original"
+        ],
+        "title": "PayoutCreateRequest"
+      },
+      "PayoutResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "payout_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Payout Date"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount_original": {
+            "type": "string",
+            "title": "Amount Original"
+          },
+          "confirmed_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Cny"
+          },
+          "comparison_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comparison Rate"
+          },
+          "statement_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statement Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store_id",
+          "store_name",
+          "payout_date",
+          "currency",
+          "amount_original",
+          "confirmed_cny",
+          "comparison_rate",
+          "statement_id",
+          "source",
+          "updated_at"
+        ],
+        "title": "PayoutResponse"
+      },
+      "PeriodLockRequest": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "period_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}$",
+            "title": "Period Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "period_month"
+        ],
+        "title": "PeriodLockRequest"
+      },
+      "PeriodLockResponse": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "period_month": {
+            "type": "string",
+            "title": "Period Month"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked"
+          },
+          "locked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked By"
+          },
+          "locked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked At"
+          },
+          "unlocked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlocked By"
+          },
+          "unlocked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unlocked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "period_month",
+          "is_locked",
+          "locked_by",
+          "locked_at",
+          "unlocked_by",
+          "unlocked_at"
+        ],
+        "title": "PeriodLockResponse"
+      },
       "ProfitBreakdownLine": {
         "properties": {
           "category": {
@@ -3312,6 +5477,39 @@
           "rate_to_rub"
         ],
         "title": "RateUpsertRequest"
+      },
+      "RealizationDiffSummary": {
+        "properties": {
+          "report_line_count": {
+            "type": "integer",
+            "title": "Report Line Count"
+          },
+          "realization_net_total": {
+            "type": "string",
+            "title": "Realization Net Total"
+          },
+          "accrual_order_net_total": {
+            "type": "string",
+            "title": "Accrual Order Net Total"
+          },
+          "diff_amount": {
+            "type": "string",
+            "title": "Diff Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "report_line_count",
+          "realization_net_total",
+          "accrual_order_net_total",
+          "diff_amount",
+          "currency"
+        ],
+        "title": "RealizationDiffSummary"
       },
       "SetupAdminRequest": {
         "properties": {
@@ -3674,6 +5872,311 @@
           "updated_at"
         ],
         "title": "SkuCostVersionResponse"
+      },
+      "SkuEconomicsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkuEconomicsRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total_skus": {
+            "type": "integer",
+            "title": "Total Skus"
+          },
+          "loss_sku_count": {
+            "type": "integer",
+            "title": "Loss Sku Count"
+          },
+          "high_return_sku_count": {
+            "type": "integer",
+            "title": "High Return Sku Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total_skus",
+          "loss_sku_count",
+          "high_return_sku_count"
+        ],
+        "title": "SkuEconomicsResponse"
+      },
+      "SkuEconomicsRow": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold"
+          },
+          "fulfilled_count": {
+            "type": "integer",
+            "title": "Fulfilled Count"
+          },
+          "returned_count": {
+            "type": "integer",
+            "title": "Returned Count"
+          },
+          "return_rate_pct": {
+            "type": "string",
+            "title": "Return Rate Pct"
+          },
+          "sales_cny": {
+            "type": "string",
+            "title": "Sales Cny"
+          },
+          "fees_cny": {
+            "type": "string",
+            "title": "Fees Cny"
+          },
+          "cost_cny": {
+            "type": "string",
+            "title": "Cost Cny"
+          },
+          "net_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Profit Cny"
+          },
+          "avg_profit_per_unit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Profit Per Unit Cny"
+          },
+          "margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Pct"
+          },
+          "missing_order_count": {
+            "type": "integer",
+            "title": "Missing Order Count"
+          },
+          "is_loss": {
+            "type": "boolean",
+            "title": "Is Loss"
+          },
+          "is_high_return": {
+            "type": "boolean",
+            "title": "Is High Return"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "store_name",
+          "sku",
+          "product_name",
+          "order_count",
+          "units_sold",
+          "fulfilled_count",
+          "returned_count",
+          "return_rate_pct",
+          "sales_cny",
+          "fees_cny",
+          "cost_cny",
+          "net_profit_cny",
+          "avg_profit_per_unit_cny",
+          "margin_pct",
+          "missing_order_count",
+          "is_loss",
+          "is_high_return"
+        ],
+        "title": "SkuEconomicsRow"
+      },
+      "StatementCreateRequest": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "period_begin": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Begin"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "default": "RUB"
+          },
+          "begin_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Begin Balance",
+            "default": "0"
+          },
+          "accrued_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Accrued Amount",
+            "default": "0"
+          },
+          "payout_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Payout Amount",
+            "default": "0"
+          },
+          "end_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "End Balance",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "period_begin",
+          "period_end"
+        ],
+        "title": "StatementCreateRequest"
+      },
+      "StatementResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "period_begin": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Begin"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "begin_balance": {
+            "type": "string",
+            "title": "Begin Balance"
+          },
+          "accrued_amount": {
+            "type": "string",
+            "title": "Accrued Amount"
+          },
+          "payout_amount": {
+            "type": "string",
+            "title": "Payout Amount"
+          },
+          "end_balance": {
+            "type": "string",
+            "title": "End Balance"
+          },
+          "reconciliation_diff": {
+            "type": "string",
+            "title": "Reconciliation Diff"
+          },
+          "is_balanced": {
+            "type": "boolean",
+            "title": "Is Balanced"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store_id",
+          "store_name",
+          "period_begin",
+          "period_end",
+          "currency",
+          "begin_balance",
+          "accrued_amount",
+          "payout_amount",
+          "end_balance",
+          "reconciliation_diff",
+          "is_balanced",
+          "source"
+        ],
+        "title": "StatementResponse"
       },
       "StoreConnectionTestResponse": {
         "properties": {

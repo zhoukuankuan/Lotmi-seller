@@ -8,8 +8,10 @@ from app.core.database import Base
 from app.modules.auth import models as _auth_models  # noqa: F401
 from app.modules.costs import models as _cost_models  # noqa: F401
 from app.modules.fee_rules import models as _fee_rule_models  # noqa: F401
+from app.modules.ledger import models as _ledger_models  # noqa: F401
 from app.modules.orders import models as _order_models  # noqa: F401
 from app.modules.rates import models as _rate_models  # noqa: F401
+from app.modules.settlement import models as _settlement_models  # noqa: F401
 from app.modules.stores import models as _store_models  # noqa: F401
 from app.modules.sync import models as _sync_models  # noqa: F401
 

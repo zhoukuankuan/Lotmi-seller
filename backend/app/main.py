@@ -15,13 +15,18 @@ from app.modules.auth import models as _auth_models  # noqa: F401
 from app.modules.auth.router import auth_router, users_router
 from app.modules.costs import models as _cost_models  # noqa: F401
 from app.modules.costs.router import router as costs_router
+from app.modules.dashboard.router import router as dashboard_router
 from app.modules.fee_rules import models as _fee_rule_models  # noqa: F401
 from app.modules.fee_rules.router import router as fee_rules_router
 from app.modules.fee_rules.service import ensure_default_fee_rules
+from app.modules.ledger import models as _ledger_models  # noqa: F401
+from app.modules.ledger.router import router as ledger_router
 from app.modules.orders import models as _order_models  # noqa: F401
 from app.modules.orders.router import router as orders_router
 from app.modules.rates import models as _rate_models  # noqa: F401
 from app.modules.rates.router import router as rates_router
+from app.modules.settlement import models as _settlement_models  # noqa: F401
+from app.modules.settlement.router import router as settlement_router
 from app.modules.stores import models as _store_models  # noqa: F401
 from app.modules.stores.router import router as stores_router
 from app.modules.sync import models as _sync_models  # noqa: F401
@@ -64,6 +69,9 @@ def create_app() -> FastAPI:
     app.include_router(costs_router)
     app.include_router(fee_rules_router)
     app.include_router(orders_router)
+    app.include_router(settlement_router)
+    app.include_router(ledger_router)
+    app.include_router(dashboard_router)
 
     # Serve built frontend dist if present (for LAN single-server deployment)
     dist_dir = Path(settings.frontend_dist_dir)

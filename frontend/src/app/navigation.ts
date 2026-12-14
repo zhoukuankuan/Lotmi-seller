@@ -34,8 +34,8 @@ export const NAV_GROUPS: NavGroup[] = [
     key: 'board',
     title: '经营看板',
     items: [
-      { key: 'dashboard', label: '经营总览与待办', path: '/dashboard', icon: BarChart3, phase: 2 },
-      { key: 'sku-economics', label: 'SKU 盈利看板', path: '/sku-economics', icon: TrendingUp, phase: 2 },
+      { key: 'dashboard', label: '经营总览与待办', path: '/dashboard', icon: BarChart3, phase: 1 },
+      { key: 'sku-economics', label: 'SKU 盈利看板', path: '/sku-economics', icon: TrendingUp, phase: 1 },
     ],
   },
   {
@@ -50,9 +50,9 @@ export const NAV_GROUPS: NavGroup[] = [
     key: 'finance',
     title: '财务中心',
     items: [
-      { key: 'settlement', label: '平台结算与月报', path: '/settlement', icon: FileSpreadsheet, phase: 2 },
+      { key: 'settlement', label: '平台结算与月报', path: '/settlement', icon: FileSpreadsheet, phase: 1 },
       { key: 'rates', label: '回款与汇率', path: '/rates', icon: Coins, phase: 1 },
-      { key: 'ledger', label: '资金账本', path: '/ledger', icon: Wallet, phase: 2 },
+      { key: 'ledger', label: '资金账本', path: '/ledger', icon: Wallet, phase: 1 },
     ],
   },
   {

@@ -488,6 +488,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settlement/monthly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Monthly Settlement */
+        get: operations["get_monthly_settlement_api_settlement_monthly_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/cogs/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trigger Cogs Sync */
+        post: operations["trigger_cogs_sync_api_settlement_cogs_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Payouts */
+        get: operations["list_payouts_api_settlement_payouts_get"];
+        put?: never;
+        /** Create Payout */
+        post: operations["create_payout_api_settlement_payouts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/payouts/{payout_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Confirm Payout */
+        patch: operations["confirm_payout_api_settlement_payouts__payout_id__patch"];
+        trace?: never;
+    };
+    "/api/settlement/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upsert Statement */
+        post: operations["upsert_statement_api_settlement_statements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock Period */
+        post: operations["lock_period_api_settlement_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock Period */
+        post: operations["unlock_period_api_settlement_unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Settlement Excel */
+        get: operations["export_settlement_excel_api_settlement_export_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ledger Entries */
+        get: operations["list_ledger_entries_api_ledger_get"];
+        put?: never;
+        /** Create Ledger Entry */
+        post: operations["create_ledger_entry_api_ledger_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ledger Entry */
+        patch: operations["update_ledger_entry_api_ledger__entry_id__patch"];
+        trace?: never;
+    };
+    "/api/ledger/{entry_id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reverse Ledger Entry */
+        post: operations["reverse_ledger_entry_api_ledger__entry_id__reverse_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ledger/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Ledger Excel */
+        get: operations["export_ledger_excel_api_ledger_export_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboard/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard Overview */
+        get: operations["get_dashboard_overview_api_dashboard_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboard/sku-economics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sku Economics */
+        get: operations["get_sku_economics_api_dashboard_sku_economics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/{full_path}": {
         parameters: {
             query?: never;
@@ -546,10 +786,85 @@ export interface components {
             file: string;
         };
         /**
+         * CogsEntryKind
+         * @enum {string}
+         */
+        CogsEntryKind: "sale_recognition" | "return_reversal" | "cost_adjustment";
+        /** CogsEntryResponse */
+        CogsEntryResponse: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string;
+            /** Posting Number */
+            posting_number: string;
+            /** Sku */
+            sku: string;
+            /** Recognition Month */
+            recognition_month: string;
+            entry_kind: components["schemas"]["CogsEntryKind"];
+            /** Quantity Signed */
+            quantity_signed: number;
+            /** Unit Cost Cny */
+            unit_cost_cny: string | null;
+            /** Total Cost Cny */
+            total_cost_cny: string | null;
+            status: components["schemas"]["CogsStatus"];
+            /** Note */
+            note: string | null;
+        };
+        /**
+         * CogsStatus
+         * @enum {string}
+         */
+        CogsStatus: "locked" | "pending_cost";
+        /**
          * CompletenessStatus
          * @enum {string}
          */
         CompletenessStatus: "complete_actual" | "estimated" | "incomplete";
+        /** DashboardOverviewResponse */
+        DashboardOverviewResponse: {
+            /** Period Month */
+            period_month: string;
+            /** Store Id */
+            store_id: string | null;
+            /** Order Sales Cny */
+            order_sales_cny: string;
+            /** Order Profit Cny */
+            order_profit_cny: string;
+            /** Order Count */
+            order_count: number;
+            /** Order Coverage Pct */
+            order_coverage_pct: string;
+            /** Settlement Profit Cny */
+            settlement_profit_cny: string | null;
+            /** Settlement Coverage Pct */
+            settlement_coverage_pct: string;
+            /** Operating Expense Cny */
+            operating_expense_cny: string;
+            /** Comprehensive Net Profit Cny */
+            comprehensive_net_profit_cny: string | null;
+            /** Exceptions */
+            exceptions: components["schemas"]["ExceptionTodoItem"][];
+            /** Trend */
+            trend: components["schemas"]["MonthlyTrendPoint"][];
+        };
+        /** ExceptionTodoItem */
+        ExceptionTodoItem: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Count */
+            count: number;
+            /** Severity */
+            severity: string;
+            /** Action Label */
+            action_label: string;
+            /** Target Path */
+            target_path: string;
+        };
         /**
          * FeeCalcMode
          * @enum {string}
@@ -655,6 +970,125 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** LedgerCreateRequest */
+        LedgerCreateRequest: {
+            /** Store Id */
+            store_id?: string | null;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            direction: components["schemas"]["LedgerDirection"];
+            entry_type: components["schemas"]["LedgerEntryType"];
+            /** Category */
+            category: string;
+            /** Amount Cny */
+            amount_cny: number | string;
+            /** Order Ref */
+            order_ref?: string | null;
+            /** Purchase Ref */
+            purchase_ref?: string | null;
+            /** Vendor Platform */
+            vendor_platform?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * LedgerDirection
+         * @enum {string}
+         */
+        LedgerDirection: "inflow" | "outflow";
+        /** LedgerEntryResponse */
+        LedgerEntryResponse: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string | null;
+            /** Store Name */
+            store_name: string | null;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            direction: components["schemas"]["LedgerDirection"];
+            entry_type: components["schemas"]["LedgerEntryType"];
+            /** Category */
+            category: string;
+            /** Amount Cny */
+            amount_cny: string;
+            /** Signed Amount Cny */
+            signed_amount_cny: string;
+            /** Order Ref */
+            order_ref: string | null;
+            /** Purchase Ref */
+            purchase_ref: string | null;
+            /** Vendor Platform */
+            vendor_platform: string | null;
+            /** Note */
+            note: string | null;
+            /** Is Reversed */
+            is_reversed: boolean;
+            /** Reversed Entry Id */
+            reversed_entry_id: string | null;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * LedgerEntryType
+         * @enum {string}
+         */
+        LedgerEntryType: "operating_expense" | "purchase_payment" | "reserve_transfer" | "other_income";
+        /** LedgerListResponse */
+        LedgerListResponse: {
+            /** Items */
+            items: components["schemas"]["LedgerEntryResponse"][];
+            summary: components["schemas"]["LedgerSummaryResponse"];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** LedgerSummaryResponse */
+        LedgerSummaryResponse: {
+            /** Total Inflow Cny */
+            total_inflow_cny: string;
+            /** Total Outflow Cny */
+            total_outflow_cny: string;
+            /** Net Balance Cny */
+            net_balance_cny: string;
+            /** Operating Expense Cny */
+            operating_expense_cny: string;
+            /** Purchase Payment Cny */
+            purchase_payment_cny: string;
+            /** Reserve Inflow Cny */
+            reserve_inflow_cny: string;
+        };
+        /** LedgerUpdateRequest */
+        LedgerUpdateRequest: {
+            /** Business Date */
+            business_date?: string | null;
+            /** Category */
+            category?: string | null;
+            /** Amount Cny */
+            amount_cny?: number | string | null;
+            /** Order Ref */
+            order_ref?: string | null;
+            /** Purchase Ref */
+            purchase_ref?: string | null;
+            /** Vendor Platform */
+            vendor_platform?: string | null;
+            /** Note */
+            note?: string | null;
+        };
         /**
          * LifecycleStage
          * @enum {string}
@@ -675,6 +1109,67 @@ export interface components {
             /** Access Token */
             access_token: string;
             user: components["schemas"]["UserBrief"];
+        };
+        /** MonthlySettlementResponse */
+        MonthlySettlementResponse: {
+            /** Period Month */
+            period_month: string;
+            /** Store Id */
+            store_id: string | null;
+            /** Is Locked */
+            is_locked: boolean;
+            /** Fx Rate Used */
+            fx_rate_used: string | null;
+            /** Fx Rate Source */
+            fx_rate_source: string;
+            /** Is Estimated Rate */
+            is_estimated_rate: boolean;
+            /** Order Sales Original */
+            order_sales_original: string;
+            /** Order Fees Original */
+            order_fees_original: string;
+            /** Store Fees Original */
+            store_fees_original: string;
+            /** Net Accrual Original */
+            net_accrual_original: string;
+            /** Net Accrual Cny */
+            net_accrual_cny: string | null;
+            /** Accounted Cogs Cny */
+            accounted_cogs_cny: string;
+            /** Settlement Net Profit Cny */
+            settlement_net_profit_cny: string | null;
+            /** Confirmed Payout Cny */
+            confirmed_payout_cny: string;
+            /** Fx Payout Diff Cny */
+            fx_payout_diff_cny: string | null;
+            /** Total Cogs Entries */
+            total_cogs_entries: number;
+            /** Locked Cogs Entries */
+            locked_cogs_entries: number;
+            /** Pending Cost Entries */
+            pending_cost_entries: number;
+            /** Order Coverage Pct */
+            order_coverage_pct: string;
+            /** Sales Coverage Pct */
+            sales_coverage_pct: string;
+            /** Pending Cost Sales Cny */
+            pending_cost_sales_cny: string;
+            /** Statements */
+            statements: components["schemas"]["StatementResponse"][];
+            realization_diff: components["schemas"]["RealizationDiffSummary"] | null;
+            /** Cogs Entries */
+            cogs_entries: components["schemas"]["CogsEntryResponse"][];
+        };
+        /** MonthlyTrendPoint */
+        MonthlyTrendPoint: {
+            /** Month */
+            month: string;
+            /** Order Sales Cny */
+            order_sales_cny: string;
+            /** Order Profit Cny */
+            order_profit_cny: string;
+            /** Operating Expense Cny */
+            operating_expense_cny: string;
         };
         /** OrderItemResponse */
         OrderItemResponse: {
@@ -866,6 +1361,91 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** PayoutConfirmRequest */
+        PayoutConfirmRequest: {
+            /** Confirmed Cny */
+            confirmed_cny?: number | string | null;
+            /** Statement Id */
+            statement_id?: string | null;
+        };
+        /** PayoutCreateRequest */
+        PayoutCreateRequest: {
+            /** Store Id */
+            store_id: string;
+            /**
+             * Payout Date
+             * Format: date
+             */
+            payout_date: string;
+            /**
+             * Currency
+             * @default RUB
+             */
+            currency: string;
+            /** Amount Original */
+            amount_original: number | string;
+            /** Confirmed Cny */
+            confirmed_cny?: number | string | null;
+            /** Statement Id */
+            statement_id?: string | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
+        };
+        /** PayoutResponse */
+        PayoutResponse: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /**
+             * Payout Date
+             * Format: date
+             */
+            payout_date: string;
+            /** Currency */
+            currency: string;
+            /** Amount Original */
+            amount_original: string;
+            /** Confirmed Cny */
+            confirmed_cny: string | null;
+            /** Comparison Rate */
+            comparison_rate: string | null;
+            /** Statement Id */
+            statement_id: string | null;
+            /** Source */
+            source: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PeriodLockRequest */
+        PeriodLockRequest: {
+            /** Store Id */
+            store_id: string;
+            /** Period Month */
+            period_month: string;
+        };
+        /** PeriodLockResponse */
+        PeriodLockResponse: {
+            /** Store Id */
+            store_id: string;
+            /** Period Month */
+            period_month: string;
+            /** Is Locked */
+            is_locked: boolean;
+            /** Locked By */
+            locked_by: string | null;
+            /** Locked At */
+            locked_at: string | null;
+            /** Unlocked By */
+            unlocked_by: string | null;
+            /** Unlocked At */
+            unlocked_at: string | null;
+        };
         /** ProfitBreakdownLine */
         ProfitBreakdownLine: {
             /** Category */
@@ -935,6 +1515,19 @@ export interface components {
             purpose: components["schemas"]["RatePurpose"];
             /** Rate To Rub */
             rate_to_rub: number | string;
+        };
+        /** RealizationDiffSummary */
+        RealizationDiffSummary: {
+            /** Report Line Count */
+            report_line_count: number;
+            /** Realization Net Total */
+            realization_net_total: string;
+            /** Accrual Order Net Total */
+            accrual_order_net_total: string;
+            /** Diff Amount */
+            diff_amount: string;
+            /** Currency */
+            currency: string;
         };
         /** SetupAdminRequest */
         SetupAdminRequest: {
@@ -1035,6 +1628,131 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** SkuEconomicsResponse */
+        SkuEconomicsResponse: {
+            /** Items */
+            items: components["schemas"]["SkuEconomicsRow"][];
+            /** Total Skus */
+            total_skus: number;
+            /** Loss Sku Count */
+            loss_sku_count: number;
+            /** High Return Sku Count */
+            high_return_sku_count: number;
+        };
+        /** SkuEconomicsRow */
+        SkuEconomicsRow: {
+            /** Store Id */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Sku */
+            sku: string;
+            /** Product Name */
+            product_name: string;
+            /** Order Count */
+            order_count: number;
+            /** Units Sold */
+            units_sold: number;
+            /** Fulfilled Count */
+            fulfilled_count: number;
+            /** Returned Count */
+            returned_count: number;
+            /** Return Rate Pct */
+            return_rate_pct: string;
+            /** Sales Cny */
+            sales_cny: string;
+            /** Fees Cny */
+            fees_cny: string;
+            /** Cost Cny */
+            cost_cny: string;
+            /** Net Profit Cny */
+            net_profit_cny: string | null;
+            /** Avg Profit Per Unit Cny */
+            avg_profit_per_unit_cny: string | null;
+            /** Margin Pct */
+            margin_pct: string | null;
+            /** Missing Order Count */
+            missing_order_count: number;
+            /** Is Loss */
+            is_loss: boolean;
+            /** Is High Return */
+            is_high_return: boolean;
+        };
+        /** StatementCreateRequest */
+        StatementCreateRequest: {
+            /** Store Id */
+            store_id: string;
+            /**
+             * Period Begin
+             * Format: date
+             */
+            period_begin: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Currency
+             * @default RUB
+             */
+            currency: string;
+            /**
+             * Begin Balance
+             * @default 0
+             */
+            begin_balance: number | string;
+            /**
+             * Accrued Amount
+             * @default 0
+             */
+            accrued_amount: number | string;
+            /**
+             * Payout Amount
+             * @default 0
+             */
+            payout_amount: number | string;
+            /**
+             * End Balance
+             * @default 0
+             */
+            end_balance: number | string;
+        };
+        /** StatementResponse */
+        StatementResponse: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /**
+             * Period Begin
+             * Format: date
+             */
+            period_begin: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /** Currency */
+            currency: string;
+            /** Begin Balance */
+            begin_balance: string;
+            /** Accrued Amount */
+            accrued_amount: string;
+            /** Payout Amount */
+            payout_amount: string;
+            /** End Balance */
+            end_balance: string;
+            /** Reconciliation Diff */
+            reconciliation_diff: string;
+            /** Is Balanced */
+            is_balanced: boolean;
+            /** Source */
+            source: string;
         };
         /** StoreConnectionTestResponse */
         StoreConnectionTestResponse: {
@@ -2344,6 +3062,543 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_monthly_settlement_api_settlement_monthly_get: {
+        parameters: {
+            query: {
+                period_month: string;
+                store_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlySettlementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trigger_cogs_sync_api_settlement_cogs_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodLockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_payouts_api_settlement_payouts_get: {
+        parameters: {
+            query?: {
+                period_month?: string | null;
+                store_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_payout_api_settlement_payouts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoutCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_payout_api_settlement_payouts__payout_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payout_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoutConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_statement_api_settlement_statements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lock_period_api_settlement_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodLockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodLockResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_period_api_settlement_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodLockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodLockResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_settlement_excel_api_settlement_export_xlsx_get: {
+        parameters: {
+            query: {
+                period_month: string;
+                store_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ledger_entries_api_ledger_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                direction?: components["schemas"]["LedgerDirection"] | null;
+                entry_type?: components["schemas"]["LedgerEntryType"] | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                q?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_ledger_entry_api_ledger_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LedgerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ledger_entry_api_ledger__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LedgerUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reverse_ledger_entry_api_ledger__entry_id__reverse_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_ledger_excel_api_ledger_export_xlsx_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                direction?: components["schemas"]["LedgerDirection"] | null;
+                entry_type?: components["schemas"]["LedgerEntryType"] | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_overview_api_dashboard_overview_get: {
+        parameters: {
+            query: {
+                period_month: string;
+                store_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOverviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sku_economics_api_dashboard_sku_economics_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkuEconomicsResponse"];
                 };
             };
             /** @description Validation Error */
