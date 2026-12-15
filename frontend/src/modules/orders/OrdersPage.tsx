@@ -476,8 +476,13 @@ export function OrdersPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-[#18181B]">订单利润</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-[#18181B]">订单经营利润</h1>
+          <p className="mt-0.5 text-xs text-[#8C877E]">
+            统一「一单到底」生命周期口径 · 每笔订单必扣 SKU 采购成本 · 缺项严格标为空绝不伪造 0
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           {canWrite ? (
             <Button

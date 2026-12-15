@@ -227,7 +227,8 @@ export function CostsPage() {
 
   return (
     <PageLayout
-      title="货品成本"
+      title="SKU 采购成本"
+      subtitle="按店铺 + SKU + 生效日期管理采购成本版本 · 首次录入留空生效日自动覆盖最早发货日并重算关联订单"
       actions={
         <a
           href={storeId ? `/api/costs/export.xlsx?store_id=${encodeURIComponent(storeId)}` : '/api/costs/export.xlsx'}

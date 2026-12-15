@@ -259,7 +259,8 @@ export function StoresPage() {
 
   return (
     <PageLayout
-      title="店铺同步"
+      title="店铺与同步中心"
+      subtitle="新店首次点击「同步并补全」自动回溯近 365 天建账 · 日常自动刷新近期、复查历史未签收在途订单并拉取平台签收报告"
       actions={
         isAdmin ? (
           <Button onClick={openCreate}>

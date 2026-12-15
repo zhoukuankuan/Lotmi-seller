@@ -166,7 +166,8 @@ export function RatesPage() {
 
   return (
     <PageLayout
-      title="汇率管理"
+      title="回款与汇率管理"
+      subtitle="报价方向统一为「1 单位所选币种 = 多少 RUB」· 区分 GOODS（商品销售）、SERVICES（费用/广告）与 PAYOUT（实付）"
       actions={
         canWrite ? (
           <>

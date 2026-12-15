@@ -153,7 +153,10 @@ export function SkuEconomicsPage() {
   const rangeVal: [Dayjs, Dayjs] | null = dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null;
 
   return (
-    <PageLayout title="商品盈利">
+    <PageLayout
+      title="SKU 单位经济看板"
+      subtitle="复用订单利润快照按 SKU 聚合销量、退货率、均单毛利与净利贡献 · 点击 SKU 下钻至订单明细（Phase 3 叠加广告占比）"
+    >
       <div className="grid grid-cols-3 gap-3">
         <Card className="px-4 py-3">
           <div className="text-[11px] text-[#8C877E]">商品数</div>

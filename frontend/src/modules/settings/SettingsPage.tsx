@@ -226,7 +226,8 @@ export function SettingsPage() {
 
   return (
     <PageLayout
-      title="费率与账号"
+      title="费率规则与权限设置"
+      subtitle="管理可配置在途费率估算规则（修改后自动重算关联订单），以及管理员 / 财务 / 只读团队账号"
       actions={
         tab === 'rules' && canWriteRules ? (
           <Button onClick={openCreateRule}>

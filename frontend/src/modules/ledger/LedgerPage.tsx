@@ -310,7 +310,8 @@ export function LedgerPage() {
 
   return (
     <PageLayout
-      title="日常收支"
+      title="资金账本（运营收支）"
+      subtitle="沿用标准运营收支分类 · 「采购费用」与「备用金拨入」自动排除在综合净利外（不与 SKU 成本重复扣减），其余运营支出自动计入"
       actions={
         <>
           {canWrite ? (
