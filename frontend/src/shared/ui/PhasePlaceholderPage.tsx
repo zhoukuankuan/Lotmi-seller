@@ -1,6 +1,6 @@
-import { Construction } from 'lucide-react';
 import { Badge } from '@/shared/ui/Badge';
 import { Card } from '@/shared/ui/Card';
+import { PageLayout } from '@/shared/ui/PageLayout';
 
 export function PhasePlaceholderPage({
   title,
@@ -8,19 +8,16 @@ export function PhasePlaceholderPage({
   description,
 }: {
   title: string;
-  phase: 2 | 3;
+  phase: number;
   description: string;
 }) {
   return (
-    <Card className="mx-auto mt-10 max-w-lg p-8 text-center">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-[10px] bg-[#F6F6F3] text-[#18181B] ring-1 ring-[#E6E5E0]">
-        <Construction className="h-5 w-5" />
-      </div>
-      <div className="mt-3 flex items-center justify-center gap-2">
-        <h1 className="text-base font-semibold tracking-tight text-[#18181B]">{title}</h1>
-        <Badge tone="neutral">待开发</Badge>
-      </div>
-      {phase ? <p className="mt-2 text-xs text-[#8C877E]">{description}</p> : null}
-    </Card>
+    <PageLayout title={title}>
+      <Card className="p-8 text-center">
+        <Badge tone="neutral">Phase {phase}</Badge>
+        <h2 className="mt-3 text-base font-semibold text-foreground">{title}（规划中）</h2>
+        <p className="mx-auto mt-1.5 max-w-md text-xs text-muted-foreground">{description}</p>
+      </Card>
+    </PageLayout>
   );
 }

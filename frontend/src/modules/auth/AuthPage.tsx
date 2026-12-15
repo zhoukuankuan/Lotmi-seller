@@ -42,23 +42,23 @@ export function AuthPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F6F6F3] px-4">
-      <Card className="w-full max-w-sm p-7 shadow-[0_12px_40px_-16px_rgba(24,24,27,0.14)]">
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
+      <Card className="w-full max-w-sm p-7 shadow-lg">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[#18181B] text-sm font-bold text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
             L
           </div>
           <div>
-            <h1 className="text-base font-semibold tracking-tight text-[#18181B]">Lotmi 控制台</h1>
-            <p className="text-xs text-[#8C877E]">
-              {needsSetup ? '创建初始管理员账号' : '请登录'}
+            <h1 className="text-base font-semibold tracking-tight text-foreground">Lotmi 控制台</h1>
+            <p className="text-xs text-muted-foreground">
+              {needsSetup ? '创建初始管理员账号' : '请登录工作台'}
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#57534E]">用户名</label>
+            <label className="mb-1.5 block text-xs font-medium text-foreground">用户名</label>
             <Input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -70,7 +70,7 @@ export function AuthPage() {
 
           {needsSetup ? (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#57534E]">显示名称</label>
+              <label className="mb-1.5 block text-xs font-medium text-foreground">显示名称</label>
               <Input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
@@ -81,7 +81,7 @@ export function AuthPage() {
           ) : null}
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#57534E]">密码（可留空）</label>
+            <label className="mb-1.5 block text-xs font-medium text-foreground">密码（可留空）</label>
             <Input
               type="password"
               value={password}
@@ -91,7 +91,7 @@ export function AuthPage() {
           </div>
 
           {errorMsg ? (
-            <div className="rounded-[7px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {errorMsg}
             </div>
           ) : null}

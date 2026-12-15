@@ -1,9 +1,7 @@
 import {
   BarChart3,
-  Calculator,
   Coins,
   FileSpreadsheet,
-  Megaphone,
   Package,
   RefreshCw,
   Settings,
@@ -18,58 +16,41 @@ export interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
-  phase?: 1 | 2 | 3;
   adminOnly?: boolean;
 }
 
 export interface NavGroup {
   key: string;
   title: string;
-  extensible?: boolean;
   items: NavItem[];
 }
 
 export const NAV_GROUPS: NavGroup[] = [
   {
-    key: 'board',
-    title: '经营看板',
+    key: 'analytics',
+    title: '经营分析',
     items: [
-      { key: 'dashboard', label: '经营总览与待办', path: '/dashboard', icon: BarChart3, phase: 1 },
-      { key: 'sku-economics', label: 'SKU 盈利看板', path: '/sku-economics', icon: TrendingUp, phase: 1 },
+      { key: 'dashboard', label: '经营总览', path: '/dashboard', icon: BarChart3 },
+      { key: 'sku-economics', label: 'SKU 盈利', path: '/sku-economics', icon: TrendingUp },
     ],
   },
   {
-    key: 'orders-products',
-    title: '订单与商品',
+    key: 'orders-finance',
+    title: '订单与财务',
     items: [
-      { key: 'orders', label: '订单经营利润', path: '/orders', icon: ShoppingBag, phase: 1 },
-      { key: 'costs', label: 'SKU 采购成本', path: '/costs', icon: Package, phase: 1 },
-    ],
-  },
-  {
-    key: 'finance',
-    title: '财务中心',
-    items: [
-      { key: 'settlement', label: '平台结算与月报', path: '/settlement', icon: FileSpreadsheet, phase: 1 },
-      { key: 'rates', label: '回款与汇率', path: '/rates', icon: Coins, phase: 1 },
-      { key: 'ledger', label: '资金账本', path: '/ledger', icon: Wallet, phase: 1 },
-    ],
-  },
-  {
-    key: 'operations',
-    title: '运营工具',
-    extensible: true,
-    items: [
-      { key: 'advertising', label: '广告投放', path: '/advertising', icon: Megaphone, phase: 3 },
-      { key: 'pricing', label: '价格计算器', path: '/pricing', icon: Calculator, phase: 3 },
+      { key: 'orders', label: '订单经营利润', path: '/orders', icon: ShoppingBag },
+      { key: 'settlement', label: '平台结算', path: '/settlement', icon: FileSpreadsheet },
+      { key: 'ledger', label: '资金账本', path: '/ledger', icon: Wallet },
     ],
   },
   {
     key: 'system',
-    title: '系统管理',
+    title: '资料与系统',
     items: [
-      { key: 'stores', label: '店铺与同步', path: '/stores', icon: RefreshCw, phase: 1 },
-      { key: 'settings', label: '费率规则与权限', path: '/settings', icon: Settings, phase: 1 },
+      { key: 'costs', label: 'SKU 成本', path: '/costs', icon: Package },
+      { key: 'rates', label: '汇率管理', path: '/rates', icon: Coins },
+      { key: 'stores', label: '店铺与同步', path: '/stores', icon: RefreshCw },
+      { key: 'settings', label: '费率与权限', path: '/settings', icon: Settings },
     ],
   },
 ];

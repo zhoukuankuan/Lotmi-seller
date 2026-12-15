@@ -44,7 +44,7 @@ const queryClient = new QueryClient({
 
 function PageLoadingFallback() {
   return (
-    <div className="flex min-h-[260px] items-center justify-center text-xs text-[#8C877E]">
+    <div className="flex min-h-[260px] items-center justify-center text-xs text-muted-foreground">
       正在加载页面模块…
     </div>
   );
@@ -55,8 +55,8 @@ function AuthedApp() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F6F3] text-xs text-[#8C877E]">
-        正在连接 Lotmi 财税工作台…
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted-foreground">
+        正在连接 Lotmi 控制台…
       </div>
     );
   }

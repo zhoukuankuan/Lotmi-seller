@@ -1,24 +1,37 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-background: #ffffff;
+  --color-canvas: #fafafa;
+  --color-card: #ffffff;
+  --color-muted: #f4f4f5;
+  --color-accent: #f4f4f5;
+  --color-border: #e4e4e7;
+  --color-input: #e4e4e7;
+  --color-ring: #18181b;
+  --color-foreground: #09090b;
+  --color-muted-foreground: #71717a;
+  --color-primary: #18181b;
+  --color-primary-foreground: #fafafa;
+  --color-secondary: #f4f4f5;
+  --color-secondary-foreground: #18181b;
+  --color-positive: #059669;
+  --color-warning: #d97706;
+  --color-destructive: #dc2626;
+}
+
 @layer base {
   :root {
-    --lotmi-canvas: #f6f6f3;
-    --lotmi-surface: #ffffff;
-    --lotmi-subtle: #efece6;
-    --lotmi-border: #e6e5e0;
-    --lotmi-ink: #18181b;
-    --lotmi-ink-secondary: #57534e;
-    --lotmi-ink-muted: #8c877e;
-    --font-sans: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --font-sans: "Inter", "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   }
 
   body {
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.5;
-    color: var(--lotmi-ink);
-    background-color: var(--lotmi-canvas);
+    color: var(--color-foreground);
+    background-color: var(--color-canvas);
     -webkit-font-smoothing: antialiased;
   }
 }
@@ -35,7 +48,7 @@
 @keyframes lotmiFadeUp {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -44,5 +57,5 @@
 }
 
 .lotmi-enter {
-  animation: lotmiFadeUp 0.22s ease-out;
+  animation: lotmiFadeUp 0.18s ease-out;
 }

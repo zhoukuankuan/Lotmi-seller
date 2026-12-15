@@ -1,24 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ColumnDef } from '@tanstack/react-table';
-import { DatePicker, Dropdown, Segmented, Select as AntSelect, Tooltip } from 'antd';
+import { DatePicker, Dropdown, Select as AntSelect } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { ArrowUpRight, ChevronDown, ChevronRight, Download, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { ChevronDown, Download, RefreshCw, RotateCcw, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import type { components } from '@/shared/api/schema';
-import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
+import { useStoreSelection } from '@/shared/hooks/useStores';
+import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
-import { Card } from '@/shared/ui/Card';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Input } from '@/shared/ui/Fields';
-import { Drawer } from '@/shared/ui/Overlay';
+import { FilterBar, NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
+import { Tabs } from '@/shared/ui/Tabs';
 import { formatCurrency, formatMoney } from '@/shared/utils/cn';
+import { FeeBreakdownSheet } from './components/FeeBreakdownSheet';
+import { MISSING_REASON_LABELS, OrderReceiptSheet } from './components/OrderReceiptSheet';
+import { OrderSummaryCard } from './components/OrderSummaryCard';
 
 type OrderRow = components['schemas']['OrderProfitRowResponse'];
-type FinanceTreeNode = components['schemas']['FinanceTreeNode'];
+type DateAxis = 'ordered' | 'shipped' | 'delivered';
+type ProfitPreset = 'all' | 'delivered' | 'shipped_est';
 
 const { RangePicker } = DatePicker;
 
@@ -28,9 +33,6 @@ const LIFECYCLE_META: Record<string, { label: string; tone: 'blue' | 'emerald' |
   pending_shipment: { label: '待发货', tone: 'neutral' },
   cancelled_or_returned: { label: '退货/取消', tone: 'rose' },
 };
-
-type DateAxis = 'ordered' | 'shipped' | 'delivered';
-type ProfitPreset = 'all' | 'delivered' | 'shipped_est';
 
 const STAGE_OPTIONS_BY_AXIS: Record<DateAxis, Array<{ value: string; label: string }>> = {
   ordered: [
@@ -62,13 +64,6 @@ const COMPLETENESS_META: Record<string, { label: string; tone: 'emerald' | 'blue
   incomplete: { label: '缺项待补', tone: 'amber' },
 };
 
-const MISSING_REASON_LABELS: Record<string, string> = {
-  missing_cost: '缺 SKU 采购成本',
-  missing_goods_rate: '缺 GOODS 汇率',
-  missing_services_rate: '缺 SERVICES 汇率',
-  not_computed: '尚未计算',
-};
-
 const DATE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
   { label: '近 7 天', value: [dayjs().subtract(6, 'day'), dayjs()] },
   { label: '近 30 天', value: [dayjs().subtract(29, 'day'), dayjs()] },
@@ -82,6 +77,8 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
+  const { storeId, setStoreId, storeOptions, activeStore } = useStoreSelection();
+
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [storeFeeDrawerOpen, setStoreFeeDrawerOpen] = useState(false);
   const [storeFeeTab, setStoreFeeTab] = useState<'tree' | 'daily'>('tree');
@@ -95,38 +92,28 @@ export function OrdersPage() {
     other_accruals: true,
   });
 
-  const openFinanceTreeDrawer = (focus: 'store' | 'order' | 'all') => {
-    if (focus === 'store') {
-      setExpandedNodes({
-        platform_services: true,
-        commission: false,
-        delivery_services: false,
-        promotion_and_ads: true,
-        fines: false,
-        partner_services: true,
-        other_accruals: false,
-      });
-    } else if (focus === 'order') {
-      setExpandedNodes({
-        platform_services: true,
-        commission: true,
-        delivery_services: true,
-        promotion_and_ads: false,
-        fines: true,
-        partner_services: true,
-        other_accruals: true,
-      });
-    } else {
-      setExpandedNodes({
-        platform_services: true,
-        commission: true,
-        delivery_services: true,
-        promotion_and_ads: true,
-        fines: true,
-        partner_services: true,
-        other_accruals: true,
-      });
-    }
+  const openFinanceTreeDrawer = (focus: 'store' | 'order') => {
+    setExpandedNodes(
+      focus === 'store'
+        ? {
+            platform_services: true,
+            commission: false,
+            delivery_services: false,
+            promotion_and_ads: true,
+            fines: false,
+            partner_services: true,
+            other_accruals: false,
+          }
+        : {
+            platform_services: true,
+            commission: true,
+            delivery_services: true,
+            promotion_and_ads: false,
+            fines: true,
+            partner_services: true,
+            other_accruals: true,
+          },
+    );
     setStoreFeeTab('tree');
     setStoreFeeDrawerOpen(true);
   };
@@ -144,6 +131,8 @@ export function OrdersPage() {
   const lifecycle = get('lifecycle');
   const completeness = get('completeness');
   const q = get('q');
+  const page = Number(get('page', '1')) || 1;
+
   const [searchInput, setSearchInput] = useState(q);
   useEffect(() => {
     setSearchInput(q);
@@ -156,13 +145,11 @@ export function OrdersPage() {
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput, q, updateParam]);
-  const page = Number(get('page', '1')) || 1;
 
   const stageOptions = STAGE_OPTIONS_BY_AXIS[dateAxis];
   const effectiveLifecycle = useMemo(() => {
     if (stageOptions.some((o) => o.value === lifecycle)) return lifecycle;
-    if (dateAxis === 'delivered') return 'fulfilled';
-    return '';
+    return dateAxis === 'delivered' ? 'fulfilled' : '';
   }, [dateAxis, lifecycle, stageOptions]);
 
   const activePreset: ProfitPreset =
@@ -171,18 +158,6 @@ export function OrdersPage() {
   const hasSubLifecycle =
     dateAxis === 'delivered' ? effectiveLifecycle !== 'fulfilled' : Boolean(effectiveLifecycle);
   const isSubsetFilter = Boolean(q.trim() || fulfillmentType || completeness || hasSubLifecycle);
-  const hasExtraFilters = isSubsetFilter;
-
-  const storesQuery = useQuery({
-    queryKey: ['stores-select'],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/stores', { params: { query: { page_size: 200 } } });
-      if (error) throw error;
-      return data.items;
-    },
-  });
-
-  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const ordersQuery = useQuery({
     queryKey: ['orders', storeId, dateAxis, dateFrom, dateTo, fulfillmentType, effectiveLifecycle, completeness, q, page],
@@ -242,23 +217,12 @@ export function OrdersPage() {
     enabled: storeFeeDrawerOpen,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/orders/finance-tree', {
-        params: {
-          query: {
-            store_id: storeId || undefined,
-            date_from: dateFrom || undefined,
-            date_to: dateTo || undefined,
-          },
-        },
+        params: { query: { store_id: storeId || undefined, date_from: dateFrom || undefined, date_to: dateTo || undefined } },
       });
       if (error) throw error;
       return data;
     },
   });
-
-  const activeStoreName = useMemo(() => {
-    if (!storeId) return '全部店铺';
-    return storesQuery.data?.find((s) => s.id === storeId)?.name ?? '当前店铺';
-  }, [storeId, storesQuery.data]);
 
   const recomputeMutation = useMutation({
     mutationFn: async () => {
@@ -320,11 +284,11 @@ export function OrdersPage() {
               <button
                 type="button"
                 onClick={() => setSelectedOrderId(o.id)}
-                className="font-mono-num text-xs font-semibold text-[#18181B] underline decoration-[#D6D3CD] underline-offset-4 hover:decoration-[#18181B] cursor-pointer"
+                className="font-mono-num text-[13px] font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground cursor-pointer"
               >
                 {o.posting_number}
               </button>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8C877E]">
+              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span>{o.store_name}</span>
                 <span>·</span>
                 <span>{o.market_country}</span>
@@ -350,12 +314,12 @@ export function OrdersPage() {
           };
           return (
             <div className="flex flex-col items-start gap-1">
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <Badge tone={lc.tone}>{lc.label}</Badge>
                 <Badge tone={cp.tone}>{cp.label}</Badge>
               </div>
               {o.missing_reasons.length > 0 ? (
-                <span className="text-[11px] text-amber-700">
+                <span className="text-xs text-amber-700">
                   {o.missing_reasons.map((r) => MISSING_REASON_LABELS[r] || r).join('、')}
                 </span>
               ) : null}
@@ -368,16 +332,12 @@ export function OrdersPage() {
         cell: ({ row }) => {
           const o = row.original;
           return (
-            <div className="space-y-0.5 text-[11px] font-mono-num text-[#57534E]">
+            <div className="space-y-0.5 text-xs font-mono-num text-muted-foreground">
               <div>下 {o.ordered_date || '—'}</div>
-              {o.lifecycle_stage === 'pending_shipment' ? (
-                <div className="text-[#A8A29E]" title="平台计划发货截止日（尚未实际发出）">
-                  计发 {o.shipped_date || '—'}
-                </div>
-              ) : (
-                <div>发 {o.shipped_date || '—'}</div>
-              )}
-              <div>签 {o.delivered_date || '—'}</div>
+              <div>
+                {o.lifecycle_stage === 'pending_shipment' ? '计发' : '发'} {o.shipped_date || '—'}
+              </div>
+              <div className="text-foreground">签 {o.delivered_date || '—'}</div>
             </div>
           );
         },
@@ -393,9 +353,9 @@ export function OrdersPage() {
             origCurrency !== 'CNY' || (cnyNum !== null && !Number.isNaN(origNum) && Math.abs(origNum - cnyNum) >= 0.01);
           return (
             <div className="text-right font-mono-num">
-              <div className="font-medium text-[#18181B]">{formatMoney(row.original.gross_sales_cny)}</div>
+              <div className="font-medium text-foreground">{formatMoney(row.original.gross_sales_cny)}</div>
               {showOrigSubline ? (
-                <div className="text-[11px] text-[#8C877E]">
+                <div className="text-xs text-muted-foreground">
                   {origCurrency === 'CNY' ? '原单价 ' : ''}
                   {formatCurrency(row.original.gross_sales_original, origCurrency)}
                 </div>
@@ -408,7 +368,7 @@ export function OrdersPage() {
         header: () => <div className="text-right">平台费用</div>,
         id: 'platform_fees_cny',
         cell: ({ row }) => (
-          <div className="text-right font-mono-num text-[#57534E]">
+          <div className="text-right font-mono-num text-muted-foreground">
             {formatMoney(row.original.platform_fees_cny)}
           </div>
         ),
@@ -417,7 +377,7 @@ export function OrdersPage() {
         header: () => <div className="text-right">采购成本</div>,
         id: 'purchase_cost_cny',
         cell: ({ row }) => (
-          <div className="text-right font-mono-num text-[#57534E]">
+          <div className="text-right font-mono-num text-muted-foreground">
             {row.original.purchase_cost_cny !== null ? (
               formatMoney(row.original.purchase_cost_cny)
             ) : (
@@ -432,16 +392,16 @@ export function OrdersPage() {
         cell: ({ row }) => {
           const val = row.original.net_profit_cny;
           if (val === null || val === undefined) {
-            return <div className="text-right text-xs text-[#A8A29E]">—</div>;
+            return <div className="text-right text-xs text-muted-foreground">—</div>;
           }
           const num = Number(val);
           return (
             <div className="text-right font-mono-num">
-              <div className={`font-semibold ${num >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+              <div className={`font-semibold ${num >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                 {formatMoney(val)}
               </div>
               {row.original.profit_margin_pct !== null ? (
-                <div className="text-[11px] text-[#8C877E]">{row.original.profit_margin_pct}%</div>
+                <div className="text-xs text-muted-foreground">{row.original.profit_margin_pct}%</div>
               ) : null}
             </div>
           );
@@ -451,39 +411,17 @@ export function OrdersPage() {
     [],
   );
 
-  // Executive P&L Ribbon calculations (display proportions only, zero accounting recalculation)
-  const summary = ordersQuery.data?.summary;
-  const salesNum = Number(summary?.gross_sales_cny ?? 0);
-  const feesNum = Number(summary?.platform_fees_cny ?? 0);
-  const costNum = Number(summary?.purchase_cost_cny ?? 0);
-  const profitNum = Number(summary?.net_profit_cny ?? 0);
-  const storeFeesNum = Number(summary?.store_level_fees_cny ?? 0);
-  const afterStoreNum = Number(summary?.net_profit_after_store_fees_cny ?? profitNum);
-  const marginText = salesNum > 0 ? `${((profitNum / salesNum) * 100).toFixed(1)}%` : '—';
-  const afterStoreMarginText = salesNum > 0 ? `${((afterStoreNum / salesNum) * 100).toFixed(1)}%` : '—';
-  const accountedCount = (summary?.complete_count ?? 0) + (summary?.estimated_count ?? 0);
-  const totalCount = summary?.order_count ?? 0;
-  const coveragePct = totalCount > 0 ? ((accountedCount / totalCount) * 100).toFixed(1) : '100.0';
-
-  const barBase = Math.max(salesNum, feesNum + costNum + Math.max(0, profitNum), 1);
-  const feePct = Math.min(100, Math.max(0, (feesNum / barBase) * 100));
-  const costPct = Math.min(100 - feePct, Math.max(0, (costNum / barBase) * 100));
-  const profitPct = Math.min(100 - feePct - costPct, Math.max(0, (Math.max(0, profitNum) / barBase) * 100));
-
-  const rangeValue: [Dayjs, Dayjs] | null =
-    dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null;
+  const rangeValue: [Dayjs, Dayjs] | null = dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null;
+  const goSettlement = () => {
+    const targetMonth = (dateFrom || dayjs().format('YYYY-MM')).slice(0, 7);
+    navigate(`/settlement?month=${targetMonth}${storeId ? `&store_id=${encodeURIComponent(storeId)}` : ''}`);
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#18181B]">订单经营利润</h1>
-          <p className="mt-0.5 text-xs text-[#8C877E]">
-            统一「一单到底」生命周期口径 · 每笔订单必扣 SKU 采购成本 · 缺项严格标为空绝不伪造 0
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <PageLayout
+      title="订单经营利润"
+      actions={
+        <>
           {canWrite ? (
             <Button
               variant="secondary"
@@ -496,7 +434,7 @@ export function OrdersPage() {
           ) : null}
           <div className="inline-flex items-center">
             <a href={exportUrl} download>
-              <Button variant="secondary" className="rounded-r-none border-r-0">
+              <Button className="rounded-r-none border-r border-primary-foreground/20">
                 <Download className="h-3.5 w-3.5" />
                 导出 Excel
               </Button>
@@ -524,287 +462,123 @@ export function OrdersPage() {
                 ],
               }}
             >
-              <Button variant="secondary" className="rounded-l-none px-2" aria-label="更多导出选项">
+              <Button className="rounded-l-none px-2.5" aria-label="更多导出选项">
                 <ChevronDown className="h-3.5 w-3.5" />
               </Button>
             </Dropdown>
           </div>
-        </div>
-      </div>
+        </>
+      }
+    >
+      {/* Layer 1: Clean 2-Tier Summary Card */}
+      <OrderSummaryCard
+        summary={ordersQuery.data?.summary}
+        isSubsetFilter={isSubsetFilter}
+        onFilterIncomplete={() => updateParam({ completeness: 'incomplete' })}
+        onGoSettlement={goSettlement}
+        onOpenOrderFees={() => openFinanceTreeDrawer('order')}
+        onOpenStoreFees={() => openFinanceTreeDrawer('store')}
+      />
 
-      {/* Profit View Presets */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          value={activePreset}
-          onChange={(val) => {
-            const preset = String(val) as ProfitPreset;
-            if (preset === 'delivered') {
-              updateParam({ date_axis: 'delivered', lifecycle: 'fulfilled', page: null });
-            } else if (preset === 'all') {
-              updateParam({ date_axis: 'ordered', lifecycle: null, page: null });
-            } else if (preset === 'shipped_est') {
-              updateParam({ date_axis: 'shipped', lifecycle: null, page: null });
-            }
-          }}
-          options={[
-            { label: '已签收', value: 'delivered' },
-            { label: '已发出', value: 'shipped_est' },
-            { label: '全部订单', value: 'all' },
-          ]}
-        />
-      </div>
+      {/* Layer 2: Compact Presets + Single-Row FilterBar */}
+      <FilterBar className="justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs
+            value={activePreset}
+            onChange={(preset) => {
+              if (preset === 'delivered') {
+                updateParam({ date_axis: 'delivered', lifecycle: 'fulfilled', page: null });
+              } else if (preset === 'all') {
+                updateParam({ date_axis: 'ordered', lifecycle: null, page: null });
+              } else if (preset === 'shipped_est') {
+                updateParam({ date_axis: 'shipped', lifecycle: null, page: null });
+              }
+            }}
+            options={[
+              { label: '已签收', value: 'delivered' },
+              { label: '已发出', value: 'shipped_est' },
+              { label: '全部订单', value: 'all' },
+            ]}
+          />
 
-      {/* Executive P&L Ribbon (Mercury / Ramp Signature Card) */}
-      <Card className="p-5">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-medium text-[#8C877E]">订单毛利 (CNY)</span>
-              <Badge tone={summary && summary.incomplete_count > 0 ? 'amber' : 'emerald'}>
-                覆盖 {accountedCount}/{totalCount} 单 · {coveragePct}%
-              </Badge>
-              {summary && summary.incomplete_count > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => updateParam({ completeness: 'incomplete' })}
-                  className="text-[11px] font-medium text-amber-700 underline underline-offset-2 hover:text-amber-900 cursor-pointer"
-                >
-                  {summary.incomplete_count} 单待补录 →
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  const targetMonth = (dateFrom || dayjs().format('YYYY-MM')).slice(0, 7);
-                  navigate(`/settlement?month=${targetMonth}${storeId ? `&store_id=${encodeURIComponent(storeId)}` : ''}`);
-                }}
-                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#57534E] underline decoration-[#D6D3CD] underline-offset-2 hover:text-[#18181B] cursor-pointer"
-              >
-                去平台结算
-                <ArrowUpRight className="h-3 w-3" />
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-3">
-              <span
-                className={`tabular-nums text-[30px] font-semibold tracking-tight leading-none ${
-                  profitNum < 0 ? 'text-rose-700' : 'text-[#18181B]'
-                }`}
-              >
-                {formatMoney(summary?.net_profit_cny)}
-              </span>
-              <span className="tabular-nums text-xs text-[#8C877E]">毛利率 {marginText}</span>
-            </div>
-            {!isSubsetFilter && storeFeesNum !== 0 ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-[#8C877E]">经营净利</span>
-                <span
-                  className={`tabular-nums font-semibold ${
-                    afterStoreNum < 0 ? 'text-rose-700' : 'text-emerald-700'
-                  }`}
-                >
-                  {formatMoney(summary?.net_profit_after_store_fees_cny)}
-                </span>
-                <span className="tabular-nums text-[11px] text-[#8C877E]">
-                  （净利率 {afterStoreMarginText} · 已扣当期广告 {formatMoney(summary?.advertising_fees_cny)} + 订阅/服务{' '}
-                  {formatMoney(summary?.store_service_fees_cny)}）
-                </span>
-              </div>
-            ) : isSubsetFilter && storeFeesNum !== 0 ? (
-              <div className="mt-2 text-[11px] text-[#8C877E]">
-                当前为子集筛选，暂不扣减全店同期店铺级费用
-              </div>
-            ) : null}
+          <div className="h-5 w-px bg-border hidden sm:block" />
+
+          <div className="relative w-44">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              className="pl-8"
+              placeholder="单号 / SKU / 商品"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
           </div>
 
-          <div className="grid shrink-0 grid-cols-2 gap-x-6 gap-y-4 border-t border-[#EFECE6] pt-4 sm:flex sm:flex-wrap sm:items-start sm:gap-6 lg:flex-nowrap lg:border-t-0 lg:pt-0">
-            <div className="text-left lg:text-right">
-              <div className="whitespace-nowrap text-[11px] text-[#8C877E]">销售额</div>
-              <div className="mt-1 whitespace-nowrap tabular-nums text-base font-semibold text-[#18181B]">
-                {formatMoney(summary?.gross_sales_cny)}
-              </div>
-              {summary && Number(summary.gross_sales_rub) !== 0 ? (
-                <div className="mt-0.5 whitespace-nowrap font-mono-num text-[11px] text-[#8C877E]">
-                  ≈ {formatCurrency(summary.gross_sales_rub, 'RUB')}
-                </div>
-              ) : null}
-            </div>
-            <div className="text-left lg:text-right">
-              <Tooltip title="点击查看订单扣费明细">
-                <button
-                  type="button"
-                  onClick={() => openFinanceTreeDrawer('order')}
-                  className="group -mx-2 -my-1.5 rounded-[8px] px-2 py-1.5 text-left transition-colors hover:bg-[#F6F6F3] lg:text-right cursor-pointer"
-                >
-                  <div className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-[#8C877E] group-hover:text-[#18181B]">
-                    <span className="underline decoration-dotted underline-offset-2">订单扣费</span>
-                    <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
-                  </div>
-                  <div className="mt-1 whitespace-nowrap tabular-nums text-base font-semibold text-amber-800">
-                    {formatMoney(summary?.platform_fees_cny)}
-                  </div>
-                  {summary && Number(summary.platform_fees_rub) !== 0 ? (
-                    <div className="mt-0.5 whitespace-nowrap font-mono-num text-[11px] text-[#8C877E]">
-                      ≈ {formatCurrency(summary.platform_fees_rub, 'RUB')}
-                    </div>
-                  ) : null}
-                </button>
-              </Tooltip>
-            </div>
-            <div className="text-left lg:text-right">
-              <div className="whitespace-nowrap text-[11px] text-[#8C877E]">货品成本</div>
-              <div className="mt-1 whitespace-nowrap tabular-nums text-base font-semibold text-[#57534E]">
-                {formatMoney(summary?.purchase_cost_cny)}
-              </div>
-            </div>
-            <div className="text-left lg:text-right">
-              <Tooltip title="点击查看广告/会员等店铺扣费明细">
-                <button
-                  type="button"
-                  onClick={() => openFinanceTreeDrawer('store')}
-                  className="group -mx-2 -my-1.5 rounded-[8px] px-2 py-1.5 text-left transition-colors hover:bg-[#F6F6F3] lg:text-right cursor-pointer"
-                >
-                  <div className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-[#8C877E] group-hover:text-[#18181B]">
-                    <span className="underline decoration-dotted underline-offset-2">店铺扣费</span>
-                    <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
-                  </div>
-                  <div className="mt-1 whitespace-nowrap tabular-nums text-base font-semibold text-rose-700">
-                    {formatMoney(summary?.store_level_fees_cny)}
-                  </div>
-                  {summary && Number(summary.store_level_fees_rub) !== 0 ? (
-                    <div className="mt-0.5 whitespace-nowrap font-mono-num text-[11px] text-[#8C877E]">
-                      ≈ {formatCurrency(summary.store_level_fees_rub, 'RUB')}
-                    </div>
-                  ) : null}
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-        </div>
+          <AntSelect
+            showSearch
+            placeholder="全部店铺"
+            value={storeId}
+            onChange={(v) => setStoreId(v || '')}
+            style={{ width: 136 }}
+            optionFilterProp="label"
+            options={storeOptions}
+          />
 
-        {/* 4-Color Proportional Breakdown Bar */}
-        <div className="mt-5">
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#EFECE6]">
-            {salesNum > 0 ? (
-              <>
-                <div
-                  style={{ width: `${profitPct}%` }}
-                  className="bg-emerald-600 transition-all duration-300"
-                  title="订单毛利"
-                />
-                <div
-                  style={{ width: `${costPct}%` }}
-                  className="bg-[#57534E] transition-all duration-300"
-                  title="SKU 采购成本"
-                />
-                <div
-                  style={{ width: `${feePct}%` }}
-                  className="bg-amber-500 transition-all duration-300"
-                  title="平台费用"
-                />
-              </>
-            ) : null}
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] text-[#8C877E]">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-600" />
-              订单毛利
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#57534E]" />
-              货品成本
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-              平台扣费
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#E6E5E0]" />
-              结余
-            </span>
-          </div>
-        </div>
-      </Card>
+          <AntSelect
+            placeholder="全部模式"
+            value={fulfillmentType}
+            onChange={(v) => updateParam({ fulfillment_type: v || null, page: null })}
+            style={{ width: 104 }}
+            options={[
+              { value: '', label: '全部模式' },
+              { value: 'rFBS', label: 'rFBS' },
+              { value: 'FBP', label: 'FBP' },
+              { value: 'FBO', label: 'FBO' },
+              ...(fulfillmentType === 'FBS' ? [{ value: 'FBS', label: 'FBS' }] : []),
+            ]}
+          />
 
-      {/* Filter Bar powered by AntD 6 Charcoal Tokens */}
-      <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[#E6E5E0] bg-white p-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
-        <div className="relative w-40">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#8C877E]" />
-          <Input
-            className="pl-8"
-            placeholder="单号 / SKU / 商品"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+          <RangePicker
+            presets={DATE_PRESETS}
+            value={rangeValue}
+            style={{ width: 224 }}
+            onChange={(vals) => {
+              if (!vals || !vals[0] || !vals[1]) {
+                updateParam({ date_all: '1', date_from: null, date_to: null, page: null });
+              } else {
+                updateParam({
+                  date_all: null,
+                  date_from: vals[0].format('YYYY-MM-DD'),
+                  date_to: vals[1].format('YYYY-MM-DD'),
+                  page: null,
+                });
+              }
+            }}
+            placeholder={['开始日期', '结束日期']}
+          />
+
+          <AntSelect
+            placeholder="状态"
+            value={effectiveLifecycle}
+            onChange={(v) => updateParam({ lifecycle: v || null, page: null })}
+            style={{ width: 146 }}
+            options={stageOptions}
+          />
+
+          <AntSelect
+            placeholder="全部完整度"
+            value={completeness}
+            onChange={(v) => updateParam({ completeness: v || null, page: null })}
+            style={{ width: 114 }}
+            options={[
+              { value: '', label: '全部完整度' },
+              { value: 'complete_actual', label: '费用已齐' },
+              { value: 'estimated', label: '含估算' },
+              { value: 'incomplete', label: '缺项待补' },
+            ]}
           />
         </div>
 
-        <AntSelect
-          showSearch
-          placeholder="全部店铺"
-          value={storeId}
-          onChange={(v) => setStoreId(v || '')}
-          style={{ width: 128 }}
-          optionFilterProp="label"
-          options={[
-            { value: '', label: '全部店铺' },
-            ...(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
-          ]}
-        />
-
-        <AntSelect
-          placeholder="全部模式"
-          value={fulfillmentType}
-          onChange={(v) => updateParam({ fulfillment_type: v || null, page: null })}
-          style={{ width: 100 }}
-          options={[
-            { value: '', label: '全部模式' },
-            { value: 'rFBS', label: 'rFBS' },
-            { value: 'FBP', label: 'FBP' },
-            { value: 'FBO', label: 'FBO' },
-            ...(fulfillmentType === 'FBS' ? [{ value: 'FBS', label: 'FBS' }] : []),
-          ]}
-        />
-
-        <RangePicker
-          presets={DATE_PRESETS}
-          value={rangeValue}
-          style={{ width: 216 }}
-          onChange={(vals) => {
-            if (!vals || !vals[0] || !vals[1]) {
-              updateParam({ date_all: '1', date_from: null, date_to: null, page: null });
-            } else {
-              updateParam({
-                date_all: null,
-                date_from: vals[0].format('YYYY-MM-DD'),
-                date_to: vals[1].format('YYYY-MM-DD'),
-                page: null,
-              });
-            }
-          }}
-          placeholder={['开始日期', '结束日期']}
-        />
-
-        <AntSelect
-          placeholder="状态"
-          value={effectiveLifecycle}
-          onChange={(v) => updateParam({ lifecycle: v || null, page: null })}
-          style={{ width: 144 }}
-          options={stageOptions}
-        />
-
-        <AntSelect
-          placeholder="全部完整度"
-          value={completeness}
-          onChange={(v) => updateParam({ completeness: v || null, page: null })}
-          style={{ width: 110 }}
-          options={[
-            { value: '', label: '全部完整度' },
-            { value: 'complete_actual', label: '费用已齐' },
-            { value: 'estimated', label: '含估算' },
-            { value: 'incomplete', label: '缺项待补' },
-          ]}
-        />
-
-        {hasExtraFilters ? (
+        {isSubsetFilter ? (
           <Button
             variant="ghost"
             size="sm"
@@ -823,14 +597,13 @@ export function OrdersPage() {
             重置
           </Button>
         ) : null}
-      </div>
+      </FilterBar>
 
       {ordersQuery.isError ? (
-        <div className="rounded-[8px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-          {extractErrorMessage(ordersQuery.error)}
-        </div>
+        <NoticeBanner tone="rose">{extractErrorMessage(ordersQuery.error)}</NoticeBanner>
       ) : null}
 
+      {/* Layer 3: Orders Table */}
       <DataTable
         columns={columns}
         data={ordersQuery.data?.items ?? []}
@@ -842,408 +615,47 @@ export function OrdersPage() {
         onPageChange={(p) => updateParam({ page: String(p) })}
       />
 
-      {/* Electronic Receipt Slide-Over Drawer */}
-      <Drawer
+      <OrderReceiptSheet
         open={Boolean(selectedOrderId)}
-        title={`订单明细 · ${detailQuery.data?.posting_number ?? ''}`}
-        subtitle={
-          detailQuery.data
-            ? `${detailQuery.data.store_name} · ${detailQuery.data.market_country} · ${detailQuery.data.fulfillment_type}`
-            : undefined
-        }
+        loading={detailQuery.isLoading}
+        detail={detailQuery.data}
         onClose={() => setSelectedOrderId(null)}
-        widthClass="max-w-xl"
-      >
-        {detailQuery.isLoading ? (
-          <div className="py-12 text-center text-xs text-[#8C877E]">加载中…</div>
-        ) : detailQuery.data ? (
-          <div className="space-y-5">
-            {detailQuery.data.missing_reasons.length > 0 ? (
-              <div className="rounded-[8px] border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900">
-                <strong>待补录项：</strong>
-                {detailQuery.data.missing_reasons.map((r) => MISSING_REASON_LABELS[r] || r).join('、')}
-              </div>
-            ) : null}
+        onMaintainCost={(sid, sku) => {
+          setSelectedOrderId(null);
+          navigate(`/costs?store_id=${encodeURIComponent(sid)}&sku=${encodeURIComponent(sku)}`);
+        }}
+      />
 
-            {/* Timeline & FX Snapshot */}
-            <div className="grid grid-cols-3 gap-2.5 rounded-[10px] border border-[#E6E5E0] bg-[#FAF9F6] p-3 text-xs">
-              <div>
-                <div className="text-[11px] text-[#8C877E]">下单 / 发货 / 签收</div>
-                <div className="mt-1 font-mono-num text-[11px] text-[#18181B]">
-                  {detailQuery.data.ordered_date || '—'} ·{' '}
-                  {detailQuery.data.lifecycle_stage === 'pending_shipment'
-                    ? `计发 ${detailQuery.data.shipped_date || '—'}`
-                    : detailQuery.data.shipped_date || '—'}{' '}
-                  · {detailQuery.data.delivered_date || '—'}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-[#8C877E]">GOODS 汇率</div>
-                <div className="mt-1 font-mono-num font-semibold text-[#18181B]">
-                  {detailQuery.data.goods_rate_to_rub ? `1 : ${detailQuery.data.goods_rate_to_rub}` : '缺失'}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] text-[#8C877E]">SERVICES 汇率</div>
-                <div className="mt-1 font-mono-num font-semibold text-[#18181B]">
-                  {detailQuery.data.services_rate_to_rub ? `1 : ${detailQuery.data.services_rate_to_rub}` : '缺失'}
-                </div>
-              </div>
-            </div>
-
-            {/* Vertical Receipt Ledger */}
-            <div className="rounded-[10px] border border-[#E6E5E0] bg-white p-4">
-              {/* + Revenue */}
-              <div className="flex items-baseline justify-between pb-3">
-                <div>
-                  <div className="text-xs font-semibold text-[#18181B]">+ 销售收入</div>
-                  <div className="text-[11px] font-mono-num text-[#8C877E]">
-                    原单价 {formatCurrency(detailQuery.data.gross_sales_original, detailQuery.data.original_currency)} (
-                    {detailQuery.data.original_currency})
-                  </div>
-                </div>
-                <div className="font-mono-num text-sm font-semibold text-[#18181B]">
-                  {formatMoney(detailQuery.data.gross_sales_cny)}
-                </div>
-              </div>
-
-              <div className="border-t border-dashed border-[#D6D3CD] py-3 space-y-2.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#57534E]">
-                  <span>− 平台费用明细</span>
-                  <span className="font-mono-num text-amber-800">
-                    -{formatMoney(detailQuery.data.platform_fees_cny)}
-                  </span>
-                </div>
-                {detailQuery.data.breakdown
-                  .filter((b) => b.category !== 'purchase_cost')
-                  .map((b, idx) => (
-                    <div key={`${b.category}-${idx}`} className="flex items-start justify-between gap-2 pl-2 text-xs">
-                      <div>
-                        <div className="flex items-center gap-1.5 text-[#18181B]">
-                          <span>{b.label}</span>
-                          <Badge
-                            tone={
-                              b.source === 'actual' ? 'emerald' : b.source === 'rule_estimate' ? 'blue' : 'amber'
-                            }
-                          >
-                            {b.source === 'actual' ? '实际' : b.source === 'rule_estimate' ? '估算' : '缺失'}
-                          </Badge>
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-[#8C877E]">{b.formula}</div>
-                      </div>
-                      <div className="shrink-0 text-right font-mono-num text-xs text-[#57534E]">
-                        {b.amount_original !== null ? formatCurrency(b.amount_original, b.currency) : '—'}
-                      </div>
-                    </div>
-                  ))}
-              </div>
-
-              <div className="border-t border-dashed border-[#D6D3CD] py-3 space-y-2.5">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#57534E]">
-                  <span>− SKU 采购成本</span>
-                  <span className="font-mono-num text-[#18181B]">
-                    {detailQuery.data.purchase_cost_cny !== null
-                      ? `-${formatMoney(detailQuery.data.purchase_cost_cny)}`
-                      : '缺成本'}
-                  </span>
-                </div>
-                {detailQuery.data.items.map((item) => (
-                  <div key={item.sku} className="flex items-center justify-between gap-2 pl-2 text-xs">
-                    <div>
-                      <div className="font-medium text-[#18181B]">
-                        {item.product_name || item.sku} × {item.quantity}
-                      </div>
-                      <div className="font-mono-num text-[11px] text-[#8C877E]">SKU: {item.sku}</div>
-                    </div>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        const sid = detailQuery.data!.store_id;
-                        setSelectedOrderId(null);
-                        navigate(`/costs?store_id=${encodeURIComponent(sid)}&sku=${encodeURIComponent(item.sku)}`);
-                      }}
-                    >
-                      维护成本
-                      <ArrowUpRight className="h-3 w-3" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-
-              {/* = Net Profit */}
-              <div className="border-t-2 border-[#18181B] pt-3 flex items-baseline justify-between">
-                <div>
-                  <div className="text-xs font-semibold text-[#18181B]">= 订单毛利 (CNY)</div>
-                  <div className="text-[11px] text-[#8C877E]">
-                    毛利率 {detailQuery.data.profit_margin_pct !== null ? `${detailQuery.data.profit_margin_pct}%` : '—'}
-                  </div>
-                </div>
-                <div
-                  className={`font-mono-num text-xl font-semibold ${
-                    detailQuery.data.net_profit_cny === null
-                      ? 'text-[#A8A29E]'
-                      : Number(detailQuery.data.net_profit_cny) >= 0
-                        ? 'text-emerald-700'
-                        : 'text-rose-700'
-                  }`}
-                >
-                  {formatMoney(detailQuery.data.net_profit_cny)}
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </Drawer>
-
-      {/* Ozon-Style Platform Accrual Breakdown Tree Drawer */}
-      <Drawer
+      <FeeBreakdownSheet
         open={storeFeeDrawerOpen}
+        storeName={activeStore?.name ?? '全部店铺'}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        loading={financeTreeQuery.isLoading}
+        errorText={financeTreeQuery.isError ? extractErrorMessage(financeTreeQuery.error) : null}
+        data={financeTreeQuery.data}
+        activeTab={storeFeeTab}
+        onTabChange={setStoreFeeTab}
+        expandedNodes={expandedNodes}
+        onToggleNode={(k) => setExpandedNodes((prev) => ({ ...prev, [k]: !prev[k] }))}
+        onToggleAll={() => {
+          const next = !Object.values(expandedNodes).every(Boolean);
+          setExpandedNodes({
+            platform_services: next,
+            commission: next,
+            delivery_services: next,
+            promotion_and_ads: next,
+            fines: next,
+            partner_services: next,
+            other_accruals: next,
+          });
+        }}
+        onGoSettlement={() => {
+          setStoreFeeDrawerOpen(false);
+          goSettlement();
+        }}
         onClose={() => setStoreFeeDrawerOpen(false)}
-        title="平台费用明细"
-        subtitle={`${activeStoreName} · ${dateFrom || '起始'} ~ ${dateTo || '至今'}`}
-        widthClass="max-w-2xl"
-      >
-        {financeTreeQuery.isLoading ? (
-          <div className="py-12 text-center text-sm text-[#8C877E]">加载中…</div>
-        ) : financeTreeQuery.isError ? (
-          <div className="rounded-[10px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
-            加载失败：{extractErrorMessage(financeTreeQuery.error)}
-          </div>
-        ) : financeTreeQuery.data ? (
-          <div className="space-y-4">
-            {/* Top Summary Strip */}
-            <div className="grid grid-cols-2 gap-3 rounded-[10px] border border-[#E6E5E0] bg-[#FAF9F6] p-4">
-              <div>
-                <div className="text-[11px] text-[#8C877E]">净销售额（销售 − 退货）</div>
-                <div className="mt-1 font-mono-num text-lg font-semibold text-[#18181B]">
-                  {formatCurrency(financeTreeQuery.data.net_sales_rub, 'RUB')}
-                </div>
-                <div className="mt-0.5 font-mono-num text-[11px] text-[#8C877E]">
-                  ≈ {formatMoney(financeTreeQuery.data.net_sales_cny)}
-                </div>
-              </div>
-              <div className="border-l border-[#E6E5E0] pl-4 text-right">
-                <div className="text-[11px] text-[#8C877E]">
-                  平台应计净额 · {financeTreeQuery.data.total_count.toLocaleString()} 笔流水
-                </div>
-                <div className="mt-1 font-mono-num text-lg font-semibold text-emerald-700">
-                  {formatCurrency(financeTreeQuery.data.net_accrual_rub, 'RUB')}
-                </div>
-                <div className="mt-0.5 font-mono-num text-[11px] text-[#8C877E]">
-                  ≈ {formatMoney(financeTreeQuery.data.net_accrual_cny)}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Segmented
-                size="small"
-                value={storeFeeTab}
-                onChange={(val) => setStoreFeeTab(val as 'tree' | 'daily')}
-                options={[
-                  { label: '应计费用明细树', value: 'tree' },
-                  { label: `店铺级按日明细 (${financeTreeQuery.data.daily.length} 天)`, value: 'daily' },
-                ]}
-              />
-              <div className="flex items-center gap-2">
-                {storeFeeTab === 'tree' ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const allOpen = Object.values(expandedNodes).every(Boolean);
-                      const next = !allOpen;
-                      setExpandedNodes({
-                        platform_services: next,
-                        commission: next,
-                        delivery_services: next,
-                        promotion_and_ads: next,
-                        fines: next,
-                        partner_services: next,
-                        other_accruals: next,
-                      });
-                    }}
-                  >
-                    {Object.values(expandedNodes).every(Boolean) ? '全部收起' : '全部展开'}
-                  </Button>
-                ) : null}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    const targetMonth = (dateFrom || dayjs().format('YYYY-MM-DD')).slice(0, 7);
-                    setStoreFeeDrawerOpen(false);
-                    navigate(`/settlement?month=${targetMonth}${storeId ? `&store_id=${encodeURIComponent(storeId)}` : ''}`);
-                  }}
-                >
-                  去平台结算
-                  <ArrowUpRight className="h-3 w-3" />
-                </Button>
-              </div>
-            </div>
-
-            {financeTreeQuery.data.total_count === 0 ? (
-              <div className="rounded-[10px] border border-[#E6E5E0] bg-white py-10 text-center text-xs text-[#8C877E]">
-                暂无费用流水
-              </div>
-            ) : storeFeeTab === 'tree' ? (
-              <div className="rounded-[10px] border border-[#E6E5E0] bg-white divide-y divide-[#F0EEE9]">
-                {financeTreeQuery.data.nodes.map((node) => (
-                  <FinanceTreeRow
-                    key={node.key}
-                    node={node}
-                    depth={0}
-                    expandedNodes={expandedNodes}
-                    onToggle={(k) =>
-                      setExpandedNodes((prev) => ({
-                        ...prev,
-                        [k]: !prev[k],
-                      }))
-                    }
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-[10px] border border-[#E6E5E0] bg-white">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-[#EFECE6] bg-[#FAF9F6] text-[11px] font-medium text-[#8C877E]">
-                      <th className="px-3 py-2 text-left">发生日期</th>
-                      <th className="px-3 py-2 text-right">笔数</th>
-                      <th className="px-3 py-2 text-right">广告</th>
-                      <th className="px-3 py-2 text-right">订阅/服务</th>
-                      <th className="px-3 py-2 text-right">合计 (CNY)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F3F1EC]">
-                    {financeTreeQuery.data.daily.map((d) => (
-                      <tr key={d.accrual_date} className="hover:bg-[#FAF9F6]">
-                        <td className="px-3 py-2 font-mono-num text-[#18181B]">{d.accrual_date}</td>
-                        <td className="px-3 py-2 text-right font-mono-num text-[#8C877E]">{d.transaction_count}</td>
-                        <td className="px-3 py-2 text-right font-mono-num text-[#57534E]">
-                          {Number(d.advertising_cny) !== 0 ? formatMoney(d.advertising_cny) : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono-num text-[#57534E]">
-                          {Number(d.store_service_cny) !== 0 ? formatMoney(d.store_service_cny) : '—'}
-                        </td>
-                        <td className="px-3 py-2 text-right">
-                          <div className="font-mono-num font-semibold text-[#18181B]">{formatMoney(d.total_cny)}</div>
-                          <div className="font-mono-num text-[10px] text-[#8C877E]">
-                            {formatCurrency(d.total_rub, 'RUB')}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </Drawer>
-    </div>
-  );
-}
-
-function FinanceTreeRow({
-  node,
-  depth,
-  expandedNodes,
-  onToggle,
-}: {
-  node: FinanceTreeNode;
-  depth: number;
-  expandedNodes: Record<string, boolean>;
-  onToggle: (key: string) => void;
-}) {
-  const hasChildren = Boolean(node.children && node.children.length > 0);
-  const isExpanded = hasChildren && Boolean(expandedNodes[node.key]);
-  const rubNum = Number(node.amount_rub);
-  const isPositive = rubNum > 0;
-  const isTopLevel = depth === 0;
-
-  return (
-    <div>
-      <div
-        onClick={hasChildren ? () => onToggle(node.key) : undefined}
-        className={`flex items-start justify-between gap-3 px-4 py-3 transition-colors ${
-          hasChildren ? 'cursor-pointer hover:bg-[#FAF9F6]' : ''
-        } ${depth === 1 ? 'pl-8 bg-[#FCFCFA]' : depth >= 2 ? 'pl-12 bg-white' : ''}`}
-      >
-        <div className="flex min-w-0 items-start gap-2">
-          {hasChildren ? (
-            <span className="mt-0.5 text-[#8C877E]">
-              {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            </span>
-          ) : (
-            <span className="mt-2 h-px w-3 shrink-0 bg-[#E6E5E0]" />
-          )}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={
-                  isTopLevel
-                    ? 'text-[13px] font-semibold text-[#18181B]'
-                    : depth === 1
-                      ? 'text-xs font-semibold text-[#3F3F46]'
-                      : 'text-xs text-[#3F3F46]'
-                }
-              >
-                {node.label}
-              </span>
-              {node.is_store_level && depth > 0 ? (
-                <span className="rounded bg-[#F3F1EC] px-1.5 py-0.5 text-[10px] font-medium text-[#78716C]">
-                  店铺级
-                </span>
-              ) : null}
-            </div>
-            {node.subtitle ? (
-              <div className="mt-0.5 truncate text-[11px] text-[#A8A29E]" title={node.subtitle}>
-                {node.subtitle} · {node.transaction_count.toLocaleString()} 笔
-              </div>
-            ) : (
-              <div className="mt-0.5 text-[11px] text-[#A8A29E]">
-                {node.transaction_count.toLocaleString()} 笔
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="shrink-0 text-right">
-          <div
-            className={`font-mono-num ${
-              isTopLevel ? 'text-sm font-semibold' : 'text-xs font-semibold'
-            } ${isPositive ? 'text-emerald-700' : 'text-[#18181B]'}`}
-          >
-            {formatCurrency(node.amount_rub, 'RUB')}
-          </div>
-          <div className="mt-0.5 flex items-center justify-end gap-1.5">
-            <span className="font-mono-num text-[11px] text-[#8C877E]">
-              ≈ {formatMoney(node.amount_cny)}
-            </span>
-            {node.share_pct ? (
-              <span className="rounded bg-[#F3F1EC] px-1.5 py-0.5 font-mono-num text-[10px] text-[#57534E]">
-                {node.share_pct}%
-              </span>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {hasChildren && isExpanded ? (
-        <div className="border-t border-[#F3F1EC] divide-y divide-[#F6F5F1]">
-          {node.children!.map((child) => (
-            <FinanceTreeRow
-              key={child.key}
-              node={child}
-              depth={depth + 1}
-              expandedNodes={expandedNodes}
-              onToggle={onToggle}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
+      />
+    </PageLayout>
   );
 }
