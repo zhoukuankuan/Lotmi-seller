@@ -842,3 +842,144 @@ def test_settlement_sync_cross_month_and_cogs_paging(client_and_db, monkeypatch)
     assert dec_reassigned["confirmed_cny"] == "99.00"
     assert dec_reassigned["settlement_month"] == "2026-11"
     assert dec_reassigned["amount_original"] == "990.00"
+
+
+def test_settlement_fee_ratios_and_accrual_transactions_drilldown(client_and_db):
+    client, SessionMaker = client_and_db
+
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "display_name": "管理员", "password": ""},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "费率测试店", "client_id": "60001", "api_key": "k-60001"},
+    ).json()["id"]
+
+    with SessionMaker() as db:
+        o1 = Order(
+            store_id=store_id,
+            posting_number="60001-001",
+            fulfillment_type=FulfillmentType.FBS,
+            platform_status="delivered",
+            market_country="RU",
+            original_currency="RUB",
+            contract_currency="CNY",
+            ordered_at=datetime(2026, 10, 5, 10, 0, tzinfo=UTC),
+            ordered_date=date(2026, 10, 5),
+            delivered_date=date(2026, 10, 8),
+            gross_sales_original=Decimal("2000.00"),
+        )
+        o1.items.append(
+            OrderItem(
+                sku="SKU-FEE-1",
+                product_name="费率测试商品",
+                quantity=2,
+                unit_price_original=Decimal("1000.00"),
+                line_total_original=Decimal("2000.00"),
+            )
+        )
+        db.add(o1)
+        db.flush()
+
+        # 2026-10: sales_and_returns = 2000.00; fees = -300 (comm) - 100 (ads store) - 50 (delivery) = -450 (22.50%)
+        db.add_all([
+            FinanceTransaction(
+                store_id=store_id, external_id="f-s1", posting_number="60001-001",
+                accrual_date=date(2026, 10, 8), operation_type="type:sale", operation_name="Sale",
+                category="sale", is_store_level=False, currency="RUB", amount_original=Decimal("2000.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="f-c1", posting_number="60001-001",
+                accrual_date=date(2026, 10, 8), operation_type="type:commission", operation_name="Commission",
+                category="commission", is_store_level=False, currency="RUB", amount_original=Decimal("-300.00"),
+                item_sku=None,
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="f-d1", posting_number="60001-001",
+                accrual_date=date(2026, 10, 9), operation_type="Logistic", operation_name="Logistic",
+                category="logistics", is_store_level=False, currency="RUB", amount_original=Decimal("-50.00"),
+                item_sku="SKU-FEE-1", item_quantity=2,
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="f-a1", posting_number=None,
+                accrual_date=date(2026, 10, 10), operation_type="PayPerClick", operation_name="PayPerClick",
+                category="advertising", is_store_level=True, currency="RUB", amount_original=Decimal("-100.00"),
+            ),
+            # 2026-09: zero/negative revenue month -> fee_rate_pct must be None
+            FinanceTransaction(
+                store_id=store_id, external_id="f-s0", posting_number="60001-000",
+                accrual_date=date(2026, 9, 15), operation_type="type:sale", operation_name="Return",
+                category="sale", is_store_level=False, currency="RUB", amount_original=Decimal("-100.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id, external_id="f-a0", posting_number=None,
+                accrual_date=date(2026, 9, 16), operation_type="PayPerClick", operation_name="PayPerClick",
+                category="advertising", is_store_level=True, currency="RUB", amount_original=Decimal("-80.00"),
+            ),
+        ])
+        db.commit()
+
+    # 1. Verify Decimal fee_rate_pct in 2026-10
+    m10 = client.get(f"/api/settlement/monthly?period_month=2026-10&store_id={store_id}", headers=headers).json()
+    pa10 = m10["platform_accrual"]
+    assert pa10["total_fees"] == "-450.00"
+    assert pa10["total_fee_rate_pct"] == "22.50"
+    group_map = {g["key"]: g for g in pa10["fee_groups"]}
+    assert group_map["commission"]["fee_rate_pct"] == "15.00"
+    assert group_map["promotion_and_ads"]["fee_rate_pct"] == "5.00"
+    assert group_map["delivery_services"]["fee_rate_pct"] == "2.50"
+    assert group_map["partner_services"]["fee_rate_pct"] == "0.00"
+    drill_map = {(d["group_key"], d["operation_type"], d["scope"]): d for d in m10["accrual_drilldown"]}
+    assert drill_map[("commission", "type:commission", "order")]["fee_rate_pct"] == "15.00"
+    assert drill_map[("promotion_and_ads", "PayPerClick", "store")]["fee_rate_pct"] == "5.00"
+
+    # 2. Verify null when sales_and_returns <= 0 (2026-09)
+    m09 = client.get(f"/api/settlement/monthly?period_month=2026-09&store_id={store_id}", headers=headers).json()
+    pa09 = m09["platform_accrual"]
+    assert pa09["sales_and_returns"] == "-100.00"
+    assert pa09["total_fee_rate_pct"] is None
+    assert all(g["fee_rate_pct"] is None for g in pa09["fee_groups"])
+    assert all(d["fee_rate_pct"] is None for d in m09["accrual_drilldown"])
+
+    # 3. Verify GET /api/settlement/accrual-transactions filtering, SKU search & pagination
+    all_fees = client.get(
+        f"/api/settlement/accrual-transactions?period_month=2026-10&store_id={store_id}&page=1&page_size=2",
+        headers=headers,
+    )
+    assert all_fees.status_code == 200
+    all_json = all_fees.json()
+    assert all_json["total"] == 3
+    assert all_json["total_amount_original"] == "-450.00"
+    assert len(all_json["items"]) == 2
+
+    # Filter by group_key + operation_type + scope
+    ads_res = client.get(
+        f"/api/settlement/accrual-transactions?period_month=2026-10&store_id={store_id}&group_key=promotion_and_ads&operation_type=PayPerClick&scope=store",
+        headers=headers,
+    ).json()
+    assert ads_res["total"] == 1
+    assert ads_res["total_amount_original"] == "-100.00"
+    assert ads_res["items"][0]["operation_type_name"] == "按点击付费"
+
+    # Search by SKU matches both Logistic (item_sku set) AND Commission (item_sku=None, linked via OrderItem.sku)
+    sku_res = client.get(
+        f"/api/settlement/accrual-transactions?period_month=2026-10&store_id={store_id}&search=SKU-FEE-1",
+        headers=headers,
+    ).json()
+    assert sku_res["total"] == 2
+    assert sku_res["total_amount_original"] == "-350.00"
+    comm_row = next(it for it in sku_res["items"] if it["operation_type"] == "type:commission")
+    assert comm_row["order_skus"] == ["SKU-FEE-1"]
+    assert comm_row["operation_type_name"] == "平台销售佣金"
+
+    # Search by posting_number
+    post_res = client.get(
+        f"/api/settlement/accrual-transactions?period_month=2026-10&store_id={store_id}&group_key=commission&search=60001-001",
+        headers=headers,
+    ).json()
+    assert post_res["total"] == 1
+    assert post_res["items"][0]["amount_original"] == "-300.00"

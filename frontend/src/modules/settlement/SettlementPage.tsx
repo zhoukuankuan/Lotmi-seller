@@ -11,6 +11,10 @@ import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Button } from '@/shared/ui/Button';
 import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
 import { PayoutsCard, PlatformAccrualCard } from './components/AccrualAndPayoutsTabs';
+import {
+  AccrualTransactionsDrawer,
+  type AccrualDrawerFilter,
+} from './components/AccrualTransactionsDrawer';
 import { SettlementDetailTabs } from './components/CogsAndCloseTabs';
 import { ConfirmCnyModal, CreatePayoutModal } from './components/PayoutModals';
 import { SettlementSummaryCard } from './components/SettlementSummaryCard';
@@ -51,6 +55,7 @@ export function SettlementPage() {
   const [cogsSearch, setCogsSearch] = useState('');
   const [cogsStatus, setCogsStatus] = useState<'all' | 'pending_cost' | 'locked'>('all');
   const [cogsPage, setCogsPage] = useState(1);
+  const [feeDrawerFilter, setFeeDrawerFilter] = useState<AccrualDrawerFilter | null>(null);
 
   const monthlyQuery = useQuery({
     queryKey: ['settlement-monthly', periodMonth, storeId],
@@ -343,6 +348,7 @@ export function SettlementPage() {
             storeId={storeId}
             syncing={platformSyncMutation.isPending}
             onSync={() => platformSyncMutation.mutate()}
+            onOpenFeeDrawer={(filter) => setFeeDrawerFilter(filter)}
           />
         </div>
         <div className="lg:col-span-5 min-w-0 flex">
@@ -387,14 +393,8 @@ export function SettlementPage() {
         canWrite={canWrite}
         storeId={storeId}
         syncingCogs={cogsSyncMutation.isPending}
-        onCogsSearchChange={(val) => {
-          setCogsSearch(val);
-          setCogsPage(1);
-        }}
-        onCogsStatusChange={(val) => {
-          setCogsStatus(val);
-          setCogsPage(1);
-        }}
+        onCogsSearchChange={(val) => { setCogsSearch(val); setCogsPage(1); }}
+        onCogsStatusChange={(val) => { setCogsStatus(val); setCogsPage(1); }}
         onCogsPageChange={(p) => setCogsPage(p)}
         onSyncCogs={() => cogsSyncMutation.mutate()}
         onGoMissingCosts={goMissingCosts}
@@ -419,13 +419,9 @@ export function SettlementPage() {
         onAmountOriginalChange={setPayoutOrig}
         onAmountCnyChange={setPayoutCny}
         onSettlementMonthChange={setPayoutSettleMonth}
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          createPayoutMutation.mutate();
-        }}
+        onSubmit={(e: FormEvent) => { e.preventDefault(); createPayoutMutation.mutate(); }}
         onClose={() => setPayoutModal(false)}
       />
-
       <ConfirmCnyModal
         target={confirmModal}
         cnyVal={confirmCnyVal}
@@ -433,11 +429,17 @@ export function SettlementPage() {
         submitting={confirmPayoutMutation.isPending}
         onCnyChange={setConfirmCnyVal}
         onSettlementMonthChange={setConfirmSettleMonth}
-        onSubmit={(e: FormEvent) => {
-          e.preventDefault();
-          confirmPayoutMutation.mutate();
-        }}
+        onSubmit={(e: FormEvent) => { e.preventDefault(); confirmPayoutMutation.mutate(); }}
         onClose={() => setConfirmModal(null)}
+      />
+      <AccrualTransactionsDrawer
+        open={feeDrawerFilter !== null}
+        periodMonth={periodMonth}
+        storeId={storeId}
+        storeName={stores.find((s) => s.id === storeId)?.name ?? '全部店铺'}
+        currency={m?.platform_accrual?.currency}
+        initialFilter={feeDrawerFilter}
+        onClose={() => setFeeDrawerFilter(null)}
       />
     </PageLayout>
   );

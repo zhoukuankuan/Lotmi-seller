@@ -117,6 +117,34 @@ class AccrualDrilldownItem(BaseModel):
     scope: str  # order | store
     tx_count: int
     amount_original: str
+    fee_rate_pct: str | None = None
+
+
+class AccrualTransactionItem(BaseModel):
+    id: str
+    store_id: str
+    store_name: str
+    accrual_date: date
+    posting_number: str | None
+    item_sku: str | None
+    order_skus: list[str] = Field(default_factory=list)
+    item_quantity: int | None
+    group_key: str
+    group_label: str
+    operation_type: str
+    operation_type_name: str
+    scope: str  # order | store
+    currency: str
+    amount_original: str
+
+
+class AccrualTransactionPageResponse(BaseModel):
+    items: list[AccrualTransactionItem]
+    total: int
+    page: int
+    page_size: int
+    total_amount_original: str
+    currency: str = "RUB"
 
 
 class SettlementChecklistItem(BaseModel):
@@ -159,6 +187,7 @@ class PlatformAccrualGroupItem(BaseModel):
     key: str
     label: str
     amount_original: str
+    fee_rate_pct: str | None = None
 
 
 class PlatformAccrualSummary(BaseModel):
@@ -167,6 +196,7 @@ class PlatformAccrualSummary(BaseModel):
     positive_sales: str
     return_deductions: str
     total_fees: str
+    total_fee_rate_pct: str | None = None
     net_total: str
     fee_groups: list[PlatformAccrualGroupItem]
 

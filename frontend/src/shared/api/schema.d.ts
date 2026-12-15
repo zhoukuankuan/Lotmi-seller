@@ -573,6 +573,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settlement/accrual-transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accrual Transactions */
+        get: operations["list_accrual_transactions_api_settlement_accrual_transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settlement/sync": {
         parameters: {
             query?: never;
@@ -882,6 +899,62 @@ export interface components {
             tx_count: number;
             /** Amount Original */
             amount_original: string;
+            /** Fee Rate Pct */
+            fee_rate_pct?: string | null;
+        };
+        /** AccrualTransactionItem */
+        AccrualTransactionItem: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /**
+             * Accrual Date
+             * Format: date
+             */
+            accrual_date: string;
+            /** Posting Number */
+            posting_number: string | null;
+            /** Item Sku */
+            item_sku: string | null;
+            /** Order Skus */
+            order_skus?: string[];
+            /** Item Quantity */
+            item_quantity: number | null;
+            /** Group Key */
+            group_key: string;
+            /** Group Label */
+            group_label: string;
+            /** Operation Type */
+            operation_type: string;
+            /** Operation Type Name */
+            operation_type_name: string;
+            /** Scope */
+            scope: string;
+            /** Currency */
+            currency: string;
+            /** Amount Original */
+            amount_original: string;
+        };
+        /** AccrualTransactionPageResponse */
+        AccrualTransactionPageResponse: {
+            /** Items */
+            items: components["schemas"]["AccrualTransactionItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Amount Original */
+            total_amount_original: string;
+            /**
+             * Currency
+             * @default RUB
+             */
+            currency: string;
         };
         /** AuthStatusResponse */
         AuthStatusResponse: {
@@ -1785,6 +1858,8 @@ export interface components {
             label: string;
             /** Amount Original */
             amount_original: string;
+            /** Fee Rate Pct */
+            fee_rate_pct?: string | null;
         };
         /** PlatformAccrualSummary */
         PlatformAccrualSummary: {
@@ -1801,6 +1876,8 @@ export interface components {
             return_deductions: string;
             /** Total Fees */
             total_fees: string;
+            /** Total Fee Rate Pct */
+            total_fee_rate_pct?: string | null;
             /** Net Total */
             net_total: string;
             /** Fee Groups */
@@ -3714,6 +3791,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlySettlementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_accrual_transactions_api_settlement_accrual_transactions_get: {
+        parameters: {
+            query: {
+                period_month: string;
+                store_id?: string | null;
+                group_key?: string | null;
+                operation_type?: string | null;
+                scope?: string | null;
+                search?: string | null;
+                fees_only?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccrualTransactionPageResponse"];
                 };
             };
             /** @description Validation Error */

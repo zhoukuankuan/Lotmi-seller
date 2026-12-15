@@ -1,10 +1,11 @@
-import { ChevronDown, ChevronRight, CloudDownload, Plus, Upload } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronRight, CloudDownload, Plus, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { components } from '@/shared/api/schema';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
 import { formatCurrency, formatMoney } from '@/shared/utils/cn';
+import type { AccrualDrawerFilter } from './AccrualTransactionsDrawer';
 
 type MonthlySettlement = components['schemas']['MonthlySettlementResponse'];
 type PayoutItem = components['schemas']['PayoutResponse'];
@@ -16,6 +17,7 @@ export function PlatformAccrualCard({
   storeId,
   syncing,
   onSync,
+  onOpenFeeDrawer,
 }: {
   data?: MonthlySettlement;
   hasAccrualData: boolean;
@@ -23,6 +25,7 @@ export function PlatformAccrualCard({
   storeId: string;
   syncing: boolean;
   onSync: () => void;
+  onOpenFeeDrawer: (filter: AccrualDrawerFilter) => void;
 }) {
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const pa = data?.platform_accrual;
@@ -71,11 +74,30 @@ export function PlatformAccrualCard({
 
           {/* - Platform Fees & Expandable Groups */}
           <div className="px-5 py-4">
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="font-semibold text-foreground">− 平台扣费</span>
-              <span className="font-mono-num text-base font-semibold text-amber-700">
-                {formatCurrency(pa.total_fees, pa.currency)}
-              </span>
+            <div className="flex flex-wrap items-baseline justify-between gap-3 px-2">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-foreground">− 平台扣费</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenFeeDrawer({})}
+                  className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                >
+                  全部流水 <ArrowUpRight className="h-3 w-3" />
+                </button>
+              </div>
+              <div className="flex items-baseline gap-3">
+                <span className="font-mono-num text-base font-semibold text-amber-700">
+                  {formatCurrency(pa.total_fees, pa.currency)}
+                </span>
+                <span
+                  className="w-16 text-right font-mono-num text-xs font-medium text-muted-foreground"
+                  title={pa.total_fee_rate_pct === null ? '销售收入 ≤ 0，无法计算占比' : '占销售收入比例'}
+                >
+                  {pa.total_fee_rate_pct !== null && pa.total_fee_rate_pct !== undefined
+                    ? `${pa.total_fee_rate_pct}%`
+                    : '—'}
+                </span>
+              </div>
             </div>
 
             <div className="mt-3 space-y-1">
@@ -84,39 +106,79 @@ export function PlatformAccrualCard({
                 const groupItems = (data?.accrual_drilldown ?? []).filter((d) => d.group_key === fg.key);
                 return (
                   <div key={fg.key} className="rounded-md border border-transparent hover:border-border">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedGroup(isExp ? null : fg.key)}
-                      className="flex w-full items-center justify-between px-2 py-1 text-xs cursor-pointer"
+                    <div
+                      onClick={() => onOpenFeeDrawer({ groupKey: fg.key })}
+                      className="group flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/40 cursor-pointer"
                     >
-                      <span className="flex items-center gap-1.5 text-muted-foreground">
-                        {isExp ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                        <span>{fg.label}</span>
+                      <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                        <button
+                          type="button"
+                          aria-label={isExp ? '收起子项' : '展开子项'}
+                          title={isExp ? '收起子项' : '展开子项'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedGroup(isExp ? null : fg.key);
+                          }}
+                          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                        >
+                          {isExp ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        </button>
+                        <span className="font-medium text-foreground group-hover:underline">{fg.label}</span>
+                        {groupItems.length > 0 ? (
+                          <span className="font-mono-num text-xs text-muted-foreground">
+                            ({groupItems.length})
+                          </span>
+                        ) : null}
                       </span>
-                      <span className="font-mono-num font-medium text-foreground">
-                        {formatCurrency(fg.amount_original, pa.currency)}
-                      </span>
-                    </button>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span className="font-mono-num font-medium text-foreground">
+                          {formatCurrency(fg.amount_original, pa.currency)}
+                        </span>
+                        <span
+                          className="w-16 text-right font-mono-num text-xs text-muted-foreground"
+                          title={fg.fee_rate_pct === null ? '销售收入 ≤ 0，无法计算占比' : '占销售收入比例'}
+                        >
+                          {fg.fee_rate_pct !== null && fg.fee_rate_pct !== undefined ? `${fg.fee_rate_pct}%` : '—'}
+                        </span>
+                      </div>
+                    </div>
                     {isExp && groupItems.length > 0 ? (
-                      <div className="mt-1 space-y-1.5 border-t border-border bg-muted/40 px-3 py-2 text-xs">
+                      <div className="mt-1 space-y-1 border-t border-border bg-muted/40 py-2 pl-3 pr-2 text-xs">
                         {groupItems.map((it) => (
-                          <div
+                          <button
+                            type="button"
                             key={`${it.operation_type}-${it.scope}`}
-                            className="flex items-center justify-between gap-2"
+                            onClick={() =>
+                              onOpenFeeDrawer({
+                                groupKey: fg.key,
+                                operationType: it.operation_type,
+                                operationName: it.operation_type_name,
+                                scope: it.scope === 'store' ? 'store' : 'order',
+                              })
+                            }
+                            className="flex w-full items-center justify-between gap-2 rounded py-1 pl-1.5 pr-0 text-left transition-colors hover:bg-background cursor-pointer"
                           >
                             <div className="flex min-w-0 items-center gap-1.5">
                               <Badge tone={it.scope === 'store' ? 'amber' : 'neutral'}>
                                 {it.scope === 'store' ? '店铺级' : '订单级'}
                               </Badge>
-                              <span className="truncate text-foreground" title={it.operation_type_name}>
+                              <span className="truncate text-foreground hover:underline" title={it.operation_type_name}>
                                 {it.operation_type_name}
                               </span>
-                              <span className="shrink-0 text-muted-foreground">({it.tx_count})</span>
+                              <span className="shrink-0 font-mono-num text-muted-foreground">({it.tx_count})</span>
                             </div>
-                            <span className="shrink-0 font-mono-num font-medium text-foreground">
-                              {formatCurrency(it.amount_original, pa.currency)}
-                            </span>
-                          </div>
+                            <div className="flex shrink-0 items-center gap-3">
+                              <span className="font-mono-num font-medium text-foreground">
+                                {formatCurrency(it.amount_original, pa.currency)}
+                              </span>
+                              <span
+                                className="w-16 text-right font-mono-num text-xs text-muted-foreground"
+                                title={it.fee_rate_pct === null ? '销售收入 ≤ 0，无法计算占比' : '占销售收入比例'}
+                              >
+                                {it.fee_rate_pct !== null && it.fee_rate_pct !== undefined ? `${it.fee_rate_pct}%` : '—'}
+                              </span>
+                            </div>
+                          </button>
                         ))}
                       </div>
                     ) : isExp ? (

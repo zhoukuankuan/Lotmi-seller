@@ -17,6 +17,7 @@ from app.modules.stores.models import Store
 
 from .models import AccountingPeriodLock, PayoutRecord, SettlementStatement
 from .schemas import (
+    AccrualTransactionPageResponse,
     CogsEntryPageResponse,
     MonthlySettlementResponse,
     PayoutConfirmRequest,
@@ -34,6 +35,7 @@ from .service import (
     build_monthly_settlement,
     export_settlement_workbook,
     import_ozon_payments_xlsx,
+    list_accrual_transactions_paged,
     list_cogs_entries_paged,
     sync_cogs_entries_for_month,
     sync_settlement_from_platform,
@@ -72,6 +74,35 @@ def get_monthly_settlement(
 ) -> MonthlySettlementResponse:
     data = build_monthly_settlement(db, period_month, store_id)
     return MonthlySettlementResponse(**data)
+
+
+@router.get("/accrual-transactions", response_model=AccrualTransactionPageResponse)
+def list_accrual_transactions(
+    period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    store_id: str | None = Query(default=None),
+    group_key: str | None = Query(default=None),
+    operation_type: str | None = Query(default=None),
+    scope: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    fees_only: bool = Query(default=True),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=200),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> AccrualTransactionPageResponse:
+    data = list_accrual_transactions_paged(
+        db,
+        period_month=period_month,
+        store_id=store_id,
+        group_key=group_key,
+        operation_type=operation_type,
+        scope=scope,
+        search=search,
+        fees_only=fees_only,
+        page=page,
+        page_size=page_size,
+    )
+    return AccrualTransactionPageResponse(**data)
 
 
 @router.post("/sync", response_model=SettlementSyncResponse)

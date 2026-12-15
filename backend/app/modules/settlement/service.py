@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
-from sqlalchemy import String, and_, cast, func, or_, select
+from sqlalchemy import String, and_, cast, func, not_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.decimal_utils import dec_str, q_money, q_rate
@@ -16,7 +16,7 @@ from app.core.exceptions import AppError
 from app.core.time_utils import month_to_date_range
 from app.modules.costs.service import find_effective_cost
 from app.modules.orders.finance_taxonomy import classify_accrual_operation
-from app.modules.orders.models import FinanceTransaction, Order
+from app.modules.orders.models import FinanceTransaction, Order, OrderItem
 from app.modules.rates.models import RatePurpose
 from app.modules.rates.service import find_effective_rate
 from app.modules.stores.models import Store
@@ -339,6 +339,212 @@ def _map_ozon_fee_group(tx: FinanceTransaction) -> str:
     return "other_accruals"
 
 
+def _resolve_accrual_op_meta(tx: FinanceTransaction) -> tuple[str, str, str, str]:
+    """Return (group_key, op_code, op_name_zh, scope) for a fee transaction."""
+    gkey = _map_ozon_fee_group(tx)
+    op_code = (tx.operation_type or tx.category or "other").strip()
+    if op_code == "type:commission" or tx.category == "commission":
+        op_name = "平台销售佣金"
+    else:
+        op_name = classify_accrual_operation(op_code, tx.operation_name, tx.category).label_zh
+    scope = "store" if tx.is_store_level else "order"
+    return gkey, op_code, op_name, scope
+
+
+def _calc_fee_rate_pct(signed_fee_amount: Decimal, sales_and_returns: Decimal) -> str | None:
+    """Compute fee share (%) over sales_and_returns using Decimal; returns None when revenue <= 0."""
+    if sales_and_returns <= 0:
+        return None
+    pct = q_money((-signed_fee_amount * Decimal("100")) / sales_and_returns, Decimal("0.01"))
+    return dec_str(pct, Decimal("0.01"))
+
+
+def _fee_group_sql_condition(group_key: str):
+    """Build SQLAlchemy predicate matching _map_ozon_fee_group identically."""
+    cond_commission = or_(
+        FinanceTransaction.operation_type == "type:commission",
+        FinanceTransaction.category == "commission",
+    )
+    cond_partner = and_(
+        not_(cond_commission),
+        FinanceTransaction.operation_type.in_(_PARTNER_SERVICE_OPS),
+    )
+    cond_promo = and_(
+        not_(cond_commission),
+        not_(cond_partner),
+        or_(
+            FinanceTransaction.operation_type.in_(_PROMOTION_AD_OPS),
+            FinanceTransaction.category.in_(["advertising", "store_service"]),
+        ),
+    )
+    cond_delivery = and_(
+        not_(cond_commission),
+        not_(cond_partner),
+        not_(cond_promo),
+        or_(
+            FinanceTransaction.operation_type.in_(_DELIVERY_SERVICE_OPS),
+            FinanceTransaction.category == "logistics",
+        ),
+    )
+    mapping = {
+        "commission": cond_commission,
+        "partner_services": cond_partner,
+        "promotion_and_ads": cond_promo,
+        "delivery_services": cond_delivery,
+        "other_accruals": and_(
+            not_(cond_commission),
+            not_(cond_partner),
+            not_(cond_promo),
+            not_(cond_delivery),
+        ),
+    }
+    if group_key not in mapping:
+        raise AppError("无效的费用大类", status_code=400, code="INVALID_FEE_GROUP")
+    return mapping[group_key]
+
+
+def list_accrual_transactions_paged(
+    db: Session,
+    *,
+    period_month: str,
+    store_id: str | None = None,
+    group_key: str | None = None,
+    operation_type: str | None = None,
+    scope: str | None = None,
+    search: str | None = None,
+    fees_only: bool = True,
+    page: int = 1,
+    page_size: int = 30,
+) -> dict:
+    """Return paginated accrual fee transactions with exact group/item/search filtering."""
+    start_d, end_d = month_to_date_range(period_month)
+    conds = [
+        FinanceTransaction.accrual_date >= start_d,
+        FinanceTransaction.accrual_date <= end_d,
+    ]
+    op_val = operation_type.strip() if operation_type else ""
+    if fees_only and op_val != "sale":
+        conds.append(
+            not_(
+                and_(
+                    FinanceTransaction.category == "sale",
+                    FinanceTransaction.is_store_level.is_(False),
+                )
+            )
+        )
+    if store_id:
+        conds.append(FinanceTransaction.store_id == store_id)
+    if group_key:
+        conds.append(_fee_group_sql_condition(group_key))
+    if op_val:
+        conds.append(
+            or_(
+                FinanceTransaction.operation_type == op_val,
+                and_(
+                    or_(FinanceTransaction.operation_type.is_(None), FinanceTransaction.operation_type == ""),
+                    FinanceTransaction.category == op_val,
+                ),
+            )
+        )
+    if scope:
+        if scope == "store":
+            conds.append(FinanceTransaction.is_store_level.is_(True))
+        elif scope == "order":
+            conds.append(FinanceTransaction.is_store_level.is_(False))
+        else:
+            raise AppError("无效的费用层级", status_code=400, code="INVALID_SCOPE")
+    if search and search.strip():
+        like_q = f"%{search.strip()}%"
+        sku_exists = (
+            select(Order.id)
+            .join(OrderItem, OrderItem.order_id == Order.id)
+            .where(
+                Order.store_id == FinanceTransaction.store_id,
+                Order.posting_number == FinanceTransaction.posting_number,
+                OrderItem.sku.ilike(like_q),
+            )
+            .exists()
+        )
+        conds.append(
+            or_(
+                FinanceTransaction.posting_number.ilike(like_q),
+                FinanceTransaction.item_sku.ilike(like_q),
+                sku_exists,
+            )
+        )
+
+    agg_row = db.execute(
+        select(
+            func.count(FinanceTransaction.id),
+            func.coalesce(func.sum(FinanceTransaction.amount_original), 0),
+            func.max(FinanceTransaction.currency),
+        ).where(*conds)
+    ).one()
+    total = int(agg_row[0] or 0)
+    total_amount = q_money(Decimal(str(agg_row[1] or 0))) or Decimal("0")
+    currency = str(agg_row[2] or "RUB").upper()
+
+    rows = db.scalars(
+        select(FinanceTransaction)
+        .where(*conds)
+        .order_by(
+            FinanceTransaction.accrual_date.desc(),
+            func.abs(FinanceTransaction.amount_original).desc(),
+            FinanceTransaction.id.asc(),
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
+
+    store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    pnos = sorted({r.posting_number for r in rows if r.posting_number})
+    order_sku_map: dict[tuple[str, str], list[str]] = {}
+    if pnos:
+        sku_rows = db.execute(
+            select(Order.store_id, Order.posting_number, OrderItem.sku)
+            .join(OrderItem, OrderItem.order_id == Order.id)
+            .where(Order.posting_number.in_(pnos))
+        ).all()
+        for sid, pno, sku in sku_rows:
+            lst = order_sku_map.setdefault((sid, pno), [])
+            if sku and sku not in lst:
+                lst.append(sku)
+
+    group_labels = dict(OZON_FEE_GROUPS)
+    items = []
+    for r in rows:
+        gkey, op_code, op_name, r_scope = _resolve_accrual_op_meta(r)
+        order_skus = order_sku_map.get((r.store_id, r.posting_number), []) if r.posting_number else []
+        items.append(
+            {
+                "id": r.id,
+                "store_id": r.store_id,
+                "store_name": store_names.get(r.store_id, r.store_id),
+                "accrual_date": r.accrual_date,
+                "posting_number": r.posting_number,
+                "item_sku": r.item_sku,
+                "order_skus": order_skus,
+                "item_quantity": r.item_quantity,
+                "group_key": gkey,
+                "group_label": group_labels.get(gkey, gkey),
+                "operation_type": op_code,
+                "operation_type_name": op_name,
+                "scope": r_scope,
+                "currency": (r.currency or "RUB").upper(),
+                "amount_original": dec_str(r.amount_original) or "0.00",
+            }
+        )
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_amount_original": dec_str(total_amount) or "0.00",
+        "currency": currency,
+    }
+
+
 def build_monthly_settlement(db: Session, period_month: str, store_id: str | None = None) -> dict:
     start_d, end_d = month_to_date_range(period_month)
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
@@ -392,14 +598,8 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
                         posting_sale_plus_comm[tx.posting_number] = (
                             posting_sale_plus_comm.get(tx.posting_number, Decimal("0")) + amt
                         )
-            gkey = _map_ozon_fee_group(tx)
+            gkey, op_code, op_name, scope = _resolve_accrual_op_meta(tx)
             fee_group_totals[gkey] = fee_group_totals.get(gkey, Decimal("0")) + amt
-            op_code = (tx.operation_type or tx.category or "other").strip()
-            if op_code == "type:commission" or tx.category == "commission":
-                op_name = "平台销售佣金"
-            else:
-                op_name = classify_accrual_operation(op_code, tx.operation_name, tx.category).label_zh
-            scope = "store" if tx.is_store_level else "order"
             dkey = (gkey, op_code, op_name, scope)
             entry = drilldown_acc.get(dkey)
             if entry is None:
@@ -423,12 +623,14 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
         "positive_sales": dec_str(positive_sales) or "0.00",
         "return_deductions": dec_str(return_deductions) or "0.00",
         "total_fees": dec_str(total_fees_signed) or "0.00",
+        "total_fee_rate_pct": _calc_fee_rate_pct(total_fees_signed, order_sales),
         "net_total": dec_str(net_accrual_orig) or "0.00",
         "fee_groups": [
             {
                 "key": gkey,
                 "label": glabel,
                 "amount_original": dec_str(fee_group_totals.get(gkey, Decimal("0"))) or "0.00",
+                "fee_rate_pct": _calc_fee_rate_pct(fee_group_totals.get(gkey, Decimal("0")), order_sales),
             }
             for gkey, glabel in OZON_FEE_GROUPS
         ],
@@ -585,6 +787,7 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
             "scope": item["scope"],
             "tx_count": item["tx_count"],
             "amount_original": dec_str(item["amount_original"]) or "0.00",
+            "fee_rate_pct": _calc_fee_rate_pct(item["amount_original"], order_sales),
         }
         for item in sorted(drilldown_acc.values(), key=lambda x: abs(x["amount_original"]), reverse=True)
     ]
