@@ -43,7 +43,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#18181B] text-xs font-bold tracking-tight text-white">
               L
             </div>
-            <div className="text-[14px] font-semibold tracking-tight text-[#18181B] leading-tight">Lotmi</div>
+            <div>
+              <div className="text-[14px] font-semibold tracking-tight text-[#18181B] leading-tight">Lotmi</div>
+              <div className="text-[10px] text-[#8C877E] leading-none mt-0.5">财税与经营工作室</div>
+            </div>
           </div>
         </div>
 
@@ -54,9 +57,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setCmdOpen(true)}
             className="flex h-8 w-full items-center justify-between rounded-[7px] border border-[#E6E5E0] bg-white/80 px-2.5 text-xs text-[#8C877E] transition-colors hover:border-[#D6D3CD] hover:bg-white hover:text-[#18181B] cursor-pointer"
           >
-              <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5">
               <Search className="h-3.5 w-3.5" />
-              <span>搜索订单 / 店铺…</span>
+              <span>速查订单 / 店铺…</span>
             </span>
             <kbd className="rounded bg-[#F6F6F3] px-1.5 py-0.5 font-mono text-[10px] text-[#8C877E]">Ctrl K</kbd>
           </button>
@@ -67,6 +70,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div key={group.key}>
               <div className="flex items-center justify-between px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#8C877E]">
                 <span>{group.title}</span>
+                {group.extensible ? <span className="font-normal normal-case text-[#A8A29E]">可扩展</span> : null}
               </div>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
@@ -88,6 +92,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <Icon className="h-4 w-4 shrink-0 opacity-80" />
                         <span>{item.label}</span>
                       </span>
+                      {item.phase && item.phase > 1 ? (
+                        <span className="font-mono text-[10px] text-[#A8A29E]">P{item.phase}</span>
+                      ) : null}
                     </NavLink>
                   );
                 })}

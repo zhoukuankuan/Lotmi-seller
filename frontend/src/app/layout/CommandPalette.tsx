@@ -69,7 +69,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜页面、店铺、订单号或 SKU…"
+            placeholder="跳转页面、切换店铺，或输入订单号 / SKU 快速检索…"
             className="w-full bg-transparent text-[13px] text-[#18181B] placeholder:text-[#A8A29E] focus:outline-none"
           />
           <kbd className="rounded border border-[#E6E5E0] bg-[#F6F6F3] px-1.5 py-0.5 font-mono text-[10px] text-[#8C877E]">
