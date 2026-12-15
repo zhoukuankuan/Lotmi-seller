@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DatePicker } from 'antd';
+import { type ColumnDef } from '@tanstack/react-table';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   AlertTriangle,
@@ -9,37 +9,21 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
-  Upload,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import type { components } from '@/shared/api/schema';
+import { useStores } from '@/shared/hooks/useStores';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
-import { Input, Select } from '@/shared/ui/Fields';
-import { Drawer, Modal } from '@/shared/ui/Overlay';
-import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
+import { DataTable } from '@/shared/ui/DataTable';
+import { EmptyState, NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
+import { FailedDaysModal, RangeSyncModal, StoreEditDrawer } from './components/StoreOverlays';
 
 type StoreItem = components['schemas']['StoreResponse'];
-
-const { RangePicker } = DatePicker;
-
-const RANGE_SYNC_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
-  { label: '本月', value: [dayjs().startOf('month'), dayjs()] },
-  {
-    label: '上月',
-    value: [
-      dayjs().subtract(1, 'month').startOf('month'),
-      dayjs().subtract(1, 'month').endOf('month'),
-    ],
-  },
-  { label: '近 30 天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-  { label: '近 90 天', value: [dayjs().subtract(89, 'day'), dayjs()] },
-  { label: '近 180 天', value: [dayjs().subtract(179, 'day'), dayjs()] },
-  { label: '近 365 天', value: [dayjs().subtract(364, 'day'), dayjs()] },
-];
+type SyncRunItem = components['schemas']['SyncRunResponse'];
 
 export function StoresPage() {
   const { user } = useAuth();
@@ -64,14 +48,9 @@ export function StoresPage() {
   const [syncRange, setSyncRange] = useState<[Dayjs, Dayjs]>([dayjs().subtract(29, 'day'), dayjs()]);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
-  const storesQuery = useQuery({
-    queryKey: ['stores'],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/stores', { params: { query: { page_size: 100 } } });
-      if (error) throw error;
-      return data.items;
-    },
-  });
+  const storesQuery = useStores();
+  const stores = useMemo(() => storesQuery.data ?? [], [storesQuery.data]);
+  const storeNameMap = useMemo(() => new Map(stores.map((s) => [s.id, s.name])), [stores]);
 
   const runsQuery = useQuery({
     queryKey: ['sync-runs'],
@@ -170,9 +149,9 @@ export function StoresPage() {
   });
 
   const testMutation = useMutation({
-    mutationFn: async (storeId: string) => {
+    mutationFn: async (sid: string) => {
       const { data, error } = await apiClient.POST('/api/stores/{store_id}/test-connection', {
-        params: { path: { store_id: storeId } },
+        params: { path: { store_id: sid } },
       });
       if (error) throw error;
       return data;
@@ -180,6 +159,7 @@ export function StoresPage() {
     onSuccess: (res) => {
       setNotice({ tone: res.ok ? 'ok' : 'err', text: res.message });
       void qc.invalidateQueries({ queryKey: ['stores'] });
+      void qc.invalidateQueries({ queryKey: ['stores-select'] });
     },
   });
 
@@ -205,16 +185,17 @@ export function StoresPage() {
             : `同步完成（状态：${run.status}），更新订单 ${run.orders_upserted} 笔、应计流水 ${run.transactions_upserted} 条、重算利润 ${run.orders_recomputed} 笔。`,
       });
       void qc.invalidateQueries({ queryKey: ['stores'] });
+      void qc.invalidateQueries({ queryKey: ['stores-select'] });
       void qc.invalidateQueries({ queryKey: ['sync-runs'] });
       void qc.invalidateQueries({ queryKey: ['orders'] });
     },
     onError: (err) => setNotice({ tone: 'err', text: extractErrorMessage(err, '触发同步失败') }),
   });
 
-  const handleUploadDelivery = async (storeId: string, file: File) => {
+  const handleUploadDelivery = async (sid: string, file: File) => {
     const fd = new FormData();
     fd.append('file', file);
-    const resp = await fetch(`/api/sync/stores/${storeId}/delivery-evidence`, {
+    const resp = await fetch(`/api/sync/stores/${sid}/delivery-evidence`, {
       method: 'POST',
       body: fd,
       credentials: 'include',
@@ -257,10 +238,84 @@ export function StoresPage() {
     return <Badge tone="neutral">到期日未检出</Badge>;
   };
 
+  const runColumns = useMemo<ColumnDef<SyncRunItem>[]>(
+    () => [
+      {
+        header: '店铺',
+        cell: ({ row }) => (
+          <span className="font-medium text-foreground">
+            {storeNameMap.get(row.original.store_id) ?? row.original.store_id.slice(0, 8)}
+          </span>
+        ),
+      },
+      {
+        header: '状态与进度',
+        cell: ({ row }) => {
+          const r = row.original;
+          const tone =
+            r.status === 'succeeded'
+              ? 'emerald'
+              : r.status === 'failed'
+                ? 'rose'
+                : r.status === 'running' || r.status === 'queued'
+                  ? 'blue'
+                  : 'amber';
+          return (
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Badge tone={tone}>{r.progress_stage || r.status}</Badge>
+                <span className="font-mono-num text-xs font-medium text-foreground">{r.progress_percent ?? 0}%</span>
+              </div>
+              {r.progress_message ? <div className="text-xs text-muted-foreground">{r.progress_message}</div> : null}
+              {r.error_message ? (
+                <details className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800">
+                  <summary className="cursor-pointer font-medium select-none">
+                    查看失败原因（{r.error_message.split('\n').filter(Boolean).length} 条异常）
+                  </summary>
+                  <div className="mt-1.5 max-h-40 overflow-y-auto border-t border-red-200 pt-1.5 font-mono-num whitespace-pre-wrap break-all">
+                    {r.error_message}
+                  </div>
+                </details>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      {
+        header: '同步范围',
+        cell: ({ row }) => (
+          <span className="font-mono-num text-xs text-muted-foreground">
+            {row.original.date_from && row.original.date_to
+              ? `${row.original.date_from} ~ ${row.original.date_to}`
+              : row.original.mode}
+          </span>
+        ),
+      },
+      {
+        header: () => <div className="text-right">订单 / 流水 / 重算</div>,
+        id: 'counts',
+        cell: ({ row }) => (
+          <div className="text-right font-mono-num text-xs text-foreground">
+            +{row.original.orders_upserted} / +{row.original.transactions_upserted} / {row.original.orders_recomputed}
+          </div>
+        ),
+      },
+      {
+        header: () => <div className="text-right">触发时间与操作人</div>,
+        id: 'meta',
+        cell: ({ row }) => (
+          <div className="text-right font-mono-num text-xs text-muted-foreground">
+            {row.original.started_at.slice(0, 19).replace('T', ' ')} · {row.original.triggered_by}
+          </div>
+        ),
+      },
+    ],
+    [storeNameMap],
+  );
+
   return (
     <PageLayout
-      title="店铺与同步中心"
-      subtitle="新店首次点击「同步并补全」自动回溯近 365 天建账 · 日常自动刷新近期、复查历史未签收在途订单并拉取平台签收报告"
+      title="店铺与同步"
       actions={
         isAdmin ? (
           <Button onClick={openCreate}>
@@ -270,33 +325,28 @@ export function StoresPage() {
         ) : null
       }
     >
-      {notice ? (
-        <NoticeBanner tone={notice.tone === 'ok' ? 'emerald' : 'rose'}>{notice.text}</NoticeBanner>
-      ) : null}
+      {notice ? <NoticeBanner tone={notice.tone === 'ok' ? 'emerald' : 'rose'}>{notice.text}</NoticeBanner> : null}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        {(storesQuery.data ?? []).map((store) => {
+      {/* Store Cards */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {stores.map((store) => {
           const activeRun = (runsQuery.data ?? []).find(
             (r) => r.store_id === store.id && (r.status === 'queued' || r.status === 'running'),
           );
           return (
-            <Card key={store.id} className="p-4">
+            <Card key={store.id} className="p-5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-sm font-semibold text-[#18181B]">{store.name}</h2>
+                    <h2 className="text-[15px] font-semibold text-foreground">{store.name}</h2>
                     <Badge tone={store.is_active ? 'emerald' : 'neutral'}>
                       {store.is_active ? '同步启用' : '已停用'}
                     </Badge>
                     {expiryBadge(store.api_key_expiry_status, store.days_until_expiry)}
                     {store.has_perf_credentials ? <Badge tone="blue">已绑广告</Badge> : null}
                   </div>
-                  <div className="mt-1 font-mono-num text-[11px] text-[#57534E]">
-                    Client-Id: {store.client_id} · 合同币：{store.contract_currency} · 默认市场：
-                    {store.default_market_country}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-[#8C877E] truncate">
-                    API: {store.seller_api_base_url}
+                  <div className="mt-1.5 font-mono-num text-xs text-muted-foreground">
+                    Client-Id: {store.client_id} · 合同币：{store.contract_currency} · 市场：{store.default_market_country}
                   </div>
                 </div>
                 {isAdmin ? (
@@ -307,25 +357,24 @@ export function StoresPage() {
                 ) : null}
               </div>
 
-              {/* Live Sync Progress Bar */}
               {activeRun ? (
-                <div className="mt-3 rounded-[8px] border border-[#E6E5E0] bg-[#FAF9F6] p-3">
+                <div className="mt-3.5 rounded-lg border border-border bg-muted/40 p-3">
                   <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-1.5 font-medium text-[#18181B]">
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#18181B]" />
+                    <div className="flex items-center gap-1.5 font-medium text-foreground">
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                       <span>{activeRun.progress_stage || '同步中'}</span>
                     </div>
-                    <span className="font-mono-num text-[11px] font-semibold text-[#18181B]">
+                    <span className="font-mono-num font-semibold text-foreground">
                       {activeRun.progress_percent ?? 0}%
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E5E0]">
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border">
                     <div
-                      className="h-full rounded-full bg-[#18181B] transition-all duration-300"
+                      className="h-full rounded-full bg-primary transition-all duration-300"
                       style={{ width: `${Math.max(4, activeRun.progress_percent ?? 0)}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#57534E]">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{activeRun.progress_message || '正在处理平台数据…'}</span>
                     <span className="font-mono-num">
                       订单 +{activeRun.orders_upserted} · 流水 +{activeRun.transactions_upserted}
@@ -334,25 +383,24 @@ export function StoresPage() {
                 </div>
               ) : null}
 
-              {/* Last Sync Failure Reason Callout (Collapsible) */}
               {!activeRun && store.last_sync_error ? (
-                <details className="mt-3 rounded-[8px] border border-rose-200 bg-rose-50/80 px-3 py-2 text-[11px] text-rose-800">
-                  <summary className="cursor-pointer font-semibold select-none">
-                    最近同步存在异常（共 {store.last_sync_error.split('\n').filter(Boolean).length} 条，点击展开原因）
+                <details className="mt-3.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  <summary className="cursor-pointer font-medium select-none">
+                    最近同步存在异常（共 {store.last_sync_error.split('\n').filter(Boolean).length} 条，点击展开）
                   </summary>
-                  <div className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-all font-mono-num border-t border-rose-200/70 pt-1.5">
+                  <div className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap break-all font-mono-num border-t border-red-200 pt-1.5">
                     {store.last_sync_error}
                   </div>
                 </details>
               ) : null}
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE6] pt-3">
-                <div className="flex items-center gap-2 text-[11px] text-[#57534E]">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5">
+                <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
                   <span>最近同步：{store.last_sync_status || '从未同步'}</span>
                   <button
                     type="button"
                     onClick={() => setFailedDaysStore(store)}
-                    className="text-[#18181B] underline decoration-[#D6D3CD] underline-offset-2 hover:decoration-[#18181B] cursor-pointer"
+                    className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground cursor-pointer"
                   >
                     异常日期
                   </button>
@@ -376,7 +424,7 @@ export function StoresPage() {
                       }}
                       disabled={syncMutation.isPending || Boolean(activeRun) || !store.is_active}
                     >
-                      <CalendarRange className="h-3 w-3" />
+                      <CalendarRange className="h-3.5 w-3.5" />
                       指定日期补拉
                     </Button>
                     <Button
@@ -384,7 +432,7 @@ export function StoresPage() {
                       onClick={() => syncMutation.mutate({ storeId: store.id, mode: 'quick' })}
                       disabled={syncMutation.isPending || Boolean(activeRun) || !store.is_active}
                     >
-                      <RefreshCw className={`h-3 w-3 ${activeRun || syncMutation.isPending ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={`h-3.5 w-3.5 ${activeRun || syncMutation.isPending ? 'animate-spin' : ''}`} />
                       {activeRun ? '同步进行中' : '同步并补全'}
                     </Button>
                   </div>
@@ -394,270 +442,83 @@ export function StoresPage() {
           );
         })}
 
-        {(storesQuery.data ?? []).length === 0 && !storesQuery.isLoading ? (
-          <Card className="col-span-full p-8 text-center text-xs text-slate-400">
-            尚未添加任何 Lotmi 店铺，请点击右上角「新增店铺」。
-          </Card>
+        {stores.length === 0 && !storesQuery.isLoading ? (
+          <EmptyState
+            className="col-span-full"
+            title="尚未添加任何 Lotmi 店铺"
+            description="点击右上角「新增店铺」配置 Client-Id 与 API Key 后即可开始同步。"
+          />
         ) : null}
       </div>
 
-      {/* Recent Sync Runs */}
+      {/* Sync Runs Table with Store Name Column */}
       <Card className="overflow-hidden">
-        <div className="border-b border-slate-200/80 px-4 py-2.5 text-xs font-semibold text-slate-800">
+        <div className="border-b border-border bg-muted/40 px-5 py-3 text-[13px] font-semibold text-foreground">
           最近同步任务记录
         </div>
-        <div className="divide-y divide-slate-100">
-          {(runsQuery.data ?? []).length === 0 ? (
-            <div className="px-4 py-6 text-center text-xs text-[#8C877E]">暂无同步记录</div>
-          ) : (
-            (runsQuery.data ?? []).map((r) => (
-              <div key={r.id} className="px-4 py-3 text-xs space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      tone={
-                        r.status === 'succeeded'
-                          ? 'emerald'
-                          : r.status === 'failed'
-                            ? 'rose'
-                            : r.status === 'running' || r.status === 'queued'
-                              ? 'blue'
-                              : 'amber'
-                      }
-                    >
-                      {r.progress_stage || r.status}
-                    </Badge>
-                    <span className="font-mono-num text-[11px] font-medium text-[#18181B]">
-                      {r.progress_percent ?? 0}%
-                    </span>
-                    <span className="text-[#57534E]">
-                      {r.date_from && r.date_to ? `${r.date_from} ~ ${r.date_to}` : r.mode}
-                    </span>
-                    <span className="font-mono-num text-[#8C877E]">
-                      订单 +{r.orders_upserted} / 流水 +{r.transactions_upserted} / 重算 {r.orders_recomputed}
-                    </span>
-                  </div>
-                  <div className="font-mono-num text-[11px] text-[#8C877E]">
-                    {r.started_at.slice(0, 19).replace('T', ' ')} · {r.triggered_by}
-                  </div>
-                </div>
-                {r.progress_message ? (
-                  <div className="text-[11px] text-[#57534E]">{r.progress_message}</div>
-                ) : null}
-                {r.error_message ? (
-                  <details className="rounded-[6px] border border-rose-200/80 bg-rose-50/70 px-2.5 py-1.5 text-[11px] text-rose-800">
-                    <summary className="cursor-pointer font-medium select-none">
-                      查看失败原因（{r.error_message.split('\n').filter(Boolean).length} 条异常）
-                    </summary>
-                    <div className="mt-1.5 max-h-44 overflow-y-auto border-t border-rose-200/70 pt-1.5 font-mono-num whitespace-pre-wrap break-all">
-                      {r.error_message}
-                    </div>
-                  </details>
-                ) : null}
-              </div>
-            ))
-          )}
-        </div>
+        <DataTable
+          embedded
+          columns={runColumns}
+          data={runsQuery.data ?? []}
+          loading={runsQuery.isLoading}
+          emptyText="暂无同步记录"
+        />
       </Card>
 
-      {/* Create / Edit Store Drawer */}
-      <Drawer
+      <StoreEditDrawer
         open={drawerOpen}
-        title={editingStore ? `编辑店铺 · ${editingStore.name}` : '新增店铺'}
-        subtitle={editingStore ? `Client-Id: ${editingStore.client_id}` : undefined}
+        editingStore={editingStore}
+        canSync={canSync}
+        name={name}
+        clientId={clientId}
+        apiKey={apiKey}
+        sellerBaseUrl={sellerBaseUrl}
+        perfClientId={perfClientId}
+        perfSecret={perfSecret}
+        contractCurrency={contractCurrency}
+        marketCountry={marketCountry}
+        isActive={isActive}
+        saving={saveStoreMutation.isPending}
+        onNameChange={setName}
+        onClientIdChange={setClientId}
+        onApiKeyChange={setApiKey}
+        onSellerBaseUrlChange={setSellerBaseUrl}
+        onPerfClientIdChange={setPerfClientId}
+        onPerfSecretChange={setPerfSecret}
+        onContractCurrencyChange={setContractCurrency}
+        onMarketCountryChange={setMarketCountry}
+        onIsActiveChange={setIsActive}
+        onUploadDelivery={(sid, file) => void handleUploadDelivery(sid, file)}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          saveStoreMutation.mutate();
+        }}
         onClose={() => setDrawerOpen(false)}
-      >
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            saveStoreMutation.mutate();
-          }}
-          className="space-y-3.5"
-        >
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">店铺名称</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 欧亚跨境旗舰店" required />
-          </div>
-          {!editingStore ? (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Client-Id（创建后不可修改）</label>
-              <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Lotmi/Ozon 后台数字 ID" required />
-            </div>
-          ) : null}
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              {editingStore ? '轮换 Seller API Key（留空保持不变）' : 'Seller API Key（加密保存）'}
-            </label>
-            <Input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              required={!editingStore}
-              placeholder={editingStore ? '输入新密钥以轮换' : '粘贴 API Key'}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            {!editingStore ? (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">合同币种</label>
-                <Select className="w-full" value={contractCurrency} onChange={(e) => setContractCurrency(e.target.value)}>
-                  <option value="CNY">CNY</option>
-                  <option value="RUB">RUB</option>
-                  <option value="USD">USD</option>
-                </Select>
-              </div>
-            ) : null}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">默认目的市场</label>
-              <Select className="w-full" value={marketCountry} onChange={(e) => setMarketCountry(e.target.value)}>
-                <option value="RU">RU（俄罗斯）</option>
-                <option value="KZ">KZ（哈萨克斯坦）</option>
-                <option value="BY">BY（白俄罗斯）</option>
-                <option value="UZ">UZ（乌兹别克斯坦）</option>
-              </Select>
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              自定义 Seller API Base URL（留空使用全局默认）
-            </label>
-            <Input
-              value={sellerBaseUrl}
-              onChange={(e) => setSellerBaseUrl(e.target.value)}
-              placeholder="默认 https://api-seller.ozon.ru"
-            />
-          </div>
+      />
 
-          <div className="border-t border-slate-200 pt-3">
-            <div className="mb-2 text-xs font-semibold text-slate-700">广告 Performance API 凭据（可选，供 Phase 3 使用）</div>
-            <div className="space-y-2.5">
-              <Input
-                value={perfClientId}
-                onChange={(e) => setPerfClientId(e.target.value)}
-                placeholder="Performance Client ID"
-              />
-              <Input
-                type="password"
-                value={perfSecret}
-                onChange={(e) => setPerfSecret(e.target.value)}
-                placeholder={editingStore ? '新 Performance Client Secret（留空不变）' : 'Performance Client Secret'}
-              />
-            </div>
-          </div>
-
-          {editingStore ? (
-            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600"
-              />
-              启用该店铺同步（停用不会删除历史数据）
-            </label>
-          ) : null}
-
-          <Button type="submit" className="w-full" disabled={saveStoreMutation.isPending}>
-            {editingStore ? '保存修改' : '保存店铺'}
-          </Button>
-        </form>
-
-        {editingStore && canSync ? (
-          <details className="mt-5 rounded-[8px] border border-[#E6E5E0] bg-[#FAF9F6] p-3 text-xs">
-            <summary className="cursor-pointer font-medium text-[#57534E]">
-              手工导入签收报告 (CSV)
-            </summary>
-            <label className="mt-2.5 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#E6E5E0] bg-white px-2.5 text-xs font-medium text-[#18181B] hover:bg-[#F6F6F3]">
-              <Upload className="h-3 w-3" />
-              选择签收报告 CSV 文件
-              <input
-                type="file"
-                accept=".csv"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleUploadDelivery(editingStore.id, f);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-          </details>
-        ) : null}
-      </Drawer>
-
-      {/* Range Backfill Modal */}
-      <Modal
-        open={Boolean(rangeSyncStore)}
-        title={`按日期补拉 · ${rangeSyncStore?.name ?? ''}`}
+      <RangeSyncModal
+        store={rangeSyncStore}
+        syncRange={syncRange}
+        syncing={syncMutation.isPending}
+        onRangeChange={setSyncRange}
+        onConfirm={() => {
+          if (!rangeSyncStore) return;
+          syncMutation.mutate({
+            storeId: rangeSyncStore.id,
+            mode: 'range',
+            date_from: syncRange[0].format('YYYY-MM-DD'),
+            date_to: syncRange[1].format('YYYY-MM-DD'),
+          });
+          setRangeSyncStore(null);
+        }}
         onClose={() => setRangeSyncStore(null)}
-        widthClass="max-w-md"
-      >
-        <div className="space-y-4 text-xs">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#18181B]">补拉日期</label>
-            <RangePicker
-              className="w-full"
-              value={syncRange}
-              presets={RANGE_SYNC_PRESETS}
-              allowClear={false}
-              disabledDate={(current) => current && current.isAfter(dayjs().endOf('day'))}
-              onChange={(vals) => {
-                if (vals && vals[0] && vals[1]) {
-                  setSyncRange([vals[0], vals[1]]);
-                }
-              }}
-            />
-          </div>
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button variant="secondary" size="sm" onClick={() => setRangeSyncStore(null)}>
-              取消
-            </Button>
-            <Button
-              size="sm"
-              disabled={!rangeSyncStore || syncMutation.isPending}
-              onClick={() => {
-                if (!rangeSyncStore) return;
-                syncMutation.mutate({
-                  storeId: rangeSyncStore.id,
-                  mode: 'range',
-                  date_from: syncRange[0].format('YYYY-MM-DD'),
-                  date_to: syncRange[1].format('YYYY-MM-DD'),
-                });
-                setRangeSyncStore(null);
-              }}
-            >
-              <RefreshCw className={`h-3 w-3 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-              开始区间补拉
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      />
 
-      {/* Failed Sync Days Modal */}
-      <Modal
-        open={Boolean(failedDaysStore)}
-        title={`失败日期 · ${failedDaysStore?.name ?? ''}`}
+      <FailedDaysModal
+        store={failedDaysStore}
+        days={failedDaysQuery.data ?? []}
         onClose={() => setFailedDaysStore(null)}
-        widthClass="max-w-lg"
-      >
-        <div className="space-y-2 text-xs">
-          {(failedDaysQuery.data ?? []).length === 0 ? (
-            <div className="py-6 text-center text-slate-400">暂无失败日期</div>
-          ) : (
-            (failedDaysQuery.data ?? []).map((d, i) => (
-              <div key={`${d.domain}-${d.business_date}-${i}`} className="rounded-md border border-rose-100 bg-rose-50/60 p-2.5">
-                <div className="flex items-center justify-between font-medium text-rose-800">
-                  <span>
-                    {d.business_date} · {d.domain}
-                  </span>
-                  <Badge tone="rose">failed</Badge>
-                </div>
-                {d.error_message ? <div className="mt-1 text-[11px] text-rose-700">{d.error_message}</div> : null}
-              </div>
-            ))
-          )}
-        </div>
-      </Modal>
+      />
     </PageLayout>
   );
 }

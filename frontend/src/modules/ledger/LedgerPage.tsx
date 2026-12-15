@@ -1,48 +1,44 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ColumnDef } from '@tanstack/react-table';
-import { DatePicker, Popconfirm, Segmented, Select as AntSelect } from 'antd';
+import { DatePicker, Popconfirm, Select as AntSelect } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import {
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react';
+import { ChevronUp, Download, Pencil, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import type { components } from '@/shared/api/schema';
+import { useStores } from '@/shared/hooks/useStores';
 import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
-import { Card } from '@/shared/ui/Card';
+import { Card, StatCard } from '@/shared/ui/Card';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Input } from '@/shared/ui/Fields';
-import { Modal } from '@/shared/ui/Overlay';
 import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
-import { cn, formatMoney } from '@/shared/utils/cn';
+import { formatMoney } from '@/shared/utils/cn';
+import { LedgerEditModal } from './components/LedgerEditModal';
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  LedgerEntryCard,
+  PURCHASE_CATEGORY,
+} from './components/LedgerEntryCard';
 
 type LedgerRow = components['schemas']['LedgerEntryResponse'];
 const { RangePicker } = DatePicker;
 
-const PURCHASE_CATEGORY = '采购费用';
-const INCOME_CATEGORIES = ['备用金拨入', '报销到账', '退款返还', '其他收入'] as const;
-const EXPENSE_CATEGORIES = [
-  PURCHASE_CATEGORY,
-  '物流运费',
-  '广告充值',
-  '包装耗材',
-  '售后退款',
-  '样品与选品',
-  '运营服务费',
-  '日常杂费',
-  '其他支出',
-] as const;
-const QUICK_PLATFORMS = ['1688', '拼多多', '淘宝', '工厂直采'] as const;
+const DATE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
+  { label: '近 7 天', value: [dayjs().subtract(6, 'day'), dayjs()] },
+  { label: '近 30 天', value: [dayjs().subtract(29, 'day'), dayjs()] },
+  { label: '本月', value: [dayjs().startOf('month'), dayjs()] },
+  {
+    label: '上月',
+    value: [
+      dayjs().subtract(1, 'month').startOf('month'),
+      dayjs().subtract(1, 'month').endOf('month'),
+    ],
+  },
+];
 
 const TYPE_META: Record<string, { label: string; tone: 'amber' | 'neutral' | 'emerald' | 'blue' }> = {
   operating_expense: { label: '运营支出(入P&L)', tone: 'amber' },
@@ -67,8 +63,7 @@ export function LedgerPage() {
   const page = Number(get('page', '1')) || 1;
   const hasFilters = Boolean(filterStore || filterDirection || filterCategory || dateFrom || dateTo || q);
 
-  // Continuous entry state (retains store/date/category across submissions)
-  const [entryExpanded, setEntryExpanded] = useState(true);
+  const [entryExpanded, setEntryExpanded] = useState(false);
   const [entryStoreId, setEntryStoreId] = useState('');
   const [businessDate, setBusinessDate] = useState(dayjs().format('YYYY-MM-DD'));
   const [direction, setDirection] = useState<'outflow' | 'inflow'>('outflow');
@@ -80,7 +75,6 @@ export function LedgerPage() {
   const [note, setNote] = useState('');
   const [receipt, setReceipt] = useState<{ tone: 'emerald' | 'rose'; text: string } | null>(null);
 
-  // Edit modal state
   const [editingRow, setEditingRow] = useState<LedgerRow | null>(null);
   const [editDate, setEditDate] = useState('');
   const [editCategory, setEditCategory] = useState('');
@@ -90,25 +84,15 @@ export function LedgerPage() {
   const [editPurchaseRef, setEditPurchaseRef] = useState('');
   const [editNote, setEditNote] = useState('');
 
-  const isPurchase = direction === 'outflow' && category === PURCHASE_CATEGORY;
-  const currentCategories = direction === 'inflow' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-
-  const storesQuery = useQuery({
-    queryKey: ['stores-select'],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/stores', { params: { query: { page_size: 200 } } });
-      if (error) throw error;
-      return data.items;
-    },
-  });
-
+  const storesQuery = useStores();
+  const stores = useMemo(() => storesQuery.data ?? [], [storesQuery.data]);
   const { storeId: rememberedStoreId } = useRememberedStore(storesQuery.data);
 
   useEffect(() => {
     if (entryStoreId) return;
-    const defaultId = rememberedStoreId || storesQuery.data?.[0]?.id || '';
+    const defaultId = rememberedStoreId || stores[0]?.id || '';
     if (defaultId) setEntryStoreId(defaultId);
-  }, [entryStoreId, rememberedStoreId, storesQuery.data]);
+  }, [entryStoreId, rememberedStoreId, stores]);
 
   const ledgerQuery = useQuery({
     queryKey: ['ledger', filterStore, filterDirection, filterCategory, dateFrom, dateTo, q, page],
@@ -131,6 +115,8 @@ export function LedgerPage() {
       return data;
     },
   });
+
+  const isPurchase = direction === 'outflow' && category === PURCHASE_CATEGORY;
 
   const createMutation = useMutation({
     mutationFn: async () => {
@@ -165,17 +151,6 @@ export function LedgerPage() {
     },
     onError: (err) => setReceipt({ tone: 'rose', text: extractErrorMessage(err) }),
   });
-
-  const openEdit = (row: LedgerRow) => {
-    setEditingRow(row);
-    setEditDate(row.business_date);
-    setEditCategory(row.category);
-    setEditAmount(row.amount_cny);
-    setEditOrderRef(row.order_ref || '');
-    setEditPlatform(row.vendor_platform || '');
-    setEditPurchaseRef(row.purchase_ref || '');
-    setEditNote(row.note || '');
-  };
 
   const updateMutation = useMutation({
     mutationFn: async () => {
@@ -236,8 +211,8 @@ export function LedgerPage() {
         header: '业务日期',
         cell: ({ row }) => (
           <div>
-            <div className="font-mono-num text-xs font-medium text-[#18181B]">{row.original.business_date}</div>
-            <div className="text-[11px] text-[#8C877E]">{row.original.created_by}</div>
+            <div className="font-mono-num text-[13px] font-medium text-foreground">{row.original.business_date}</div>
+            <div className="text-xs text-muted-foreground">{row.original.created_by}</div>
           </div>
         ),
       },
@@ -256,11 +231,11 @@ export function LedgerPage() {
           return (
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-[#18181B]">{r.category}</span>
+                <span className="font-medium text-foreground">{r.category}</span>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
                 {r.is_reversed ? <Badge tone="rose">已冲销</Badge> : null}
               </div>
-              {extras.length > 0 ? <div className="mt-0.5 text-[11px] text-[#8C877E]">{extras.join(' · ')}</div> : null}
+              {extras.length > 0 ? <div className="mt-0.5 text-xs text-muted-foreground">{extras.join(' · ')}</div> : null}
             </div>
           );
         },
@@ -271,7 +246,7 @@ export function LedgerPage() {
         cell: ({ row }) => {
           const isIn = row.original.direction === 'inflow';
           return (
-            <div className={`text-right font-mono-num font-semibold ${isIn ? 'text-emerald-700' : 'text-[#18181B]'}`}>
+            <div className={`text-right font-mono-num font-semibold ${isIn ? 'text-emerald-700' : 'text-foreground'}`}>
               {isIn ? '+' : ''}
               {formatMoney(row.original.signed_amount_cny)}
             </div>
@@ -284,7 +259,21 @@ export function LedgerPage() {
         cell: ({ row }) =>
           canWrite && !row.original.is_reversed && !row.original.reversed_entry_id ? (
             <div className="flex items-center justify-end gap-1">
-              <Button variant="ghost" size="sm" onClick={() => openEdit(row.original)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const r = row.original;
+                  setEditingRow(r);
+                  setEditDate(r.business_date);
+                  setEditCategory(r.category);
+                  setEditAmount(r.amount_cny);
+                  setEditOrderRef(r.order_ref || '');
+                  setEditPlatform(r.vendor_platform || '');
+                  setEditPurchaseRef(r.purchase_ref || '');
+                  setEditNote(r.note || '');
+                }}
+              >
                 <Pencil className="h-3.5 w-3.5" />
                 编辑
               </Button>
@@ -310,218 +299,76 @@ export function LedgerPage() {
 
   return (
     <PageLayout
-      title="资金账本（运营收支）"
-      subtitle="沿用标准运营收支分类 · 「采购费用」与「备用金拨入」自动排除在综合净利外（不与 SKU 成本重复扣减），其余运营支出自动计入"
+      title="资金账本"
       actions={
         <>
-          {canWrite ? (
-            <Button variant="secondary" onClick={() => setEntryExpanded((v) => !v)}>
-              {entryExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              {entryExpanded ? '收起记账区' : '展开快速记账'}
-            </Button>
-          ) : null}
           <a href={exportUrl} download>
             <Button variant="secondary">
               <Download className="h-3.5 w-3.5" />
               导出账本 Excel
             </Button>
           </a>
+          {canWrite ? (
+            <Button
+              variant={entryExpanded ? 'secondary' : 'primary'}
+              onClick={() => {
+                setEntryExpanded((v) => !v);
+                if (!entryExpanded) setTimeout(() => amountRef.current?.focus(), 30);
+              }}
+            >
+              {entryExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {entryExpanded ? '收起记账区' : '快速记账'}
+            </Button>
+          ) : null}
         </>
       }
     >
       {receipt ? <NoticeBanner tone={receipt.tone}>{receipt.text}</NoticeBanner> : null}
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">备用金拨入</div>
-          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-emerald-700">
-            {formatMoney(s?.reserve_inflow_cny)}
-          </div>
-        </Card>
-        <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">日常支出</div>
-          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-amber-800">
-            {formatMoney(s?.operating_expense_cny)}
-          </div>
-        </Card>
-        <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">采购货款</div>
-          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-[#57534E]">
-            {formatMoney(s?.purchase_payment_cny)}
-          </div>
-        </Card>
-        <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">资金余额</div>
-          <div className="mt-1 tabular-nums text-2xl font-semibold tracking-tight text-[#18181B]">
-            {formatMoney(s?.net_balance_cny)}
-          </div>
-        </Card>
+      {/* Layer 1: Balance First */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="资金余额" value={formatMoney(s?.net_balance_cny)} prominent />
+        <StatCard label="备用金拨入" value={formatMoney(s?.reserve_inflow_cny)} tone="emerald" />
+        <StatCard label="日常支出" value={formatMoney(s?.operating_expense_cny)} tone="amber" />
+        <StatCard label="采购货款" value={formatMoney(s?.purchase_payment_cny)} />
       </div>
 
-      {/* Continuous Quick-Entry Card */}
       {canWrite && entryExpanded ? (
-        <Card className="p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#18181B]">快速记账</span>
-            <Segmented
-              size="small"
-              value={direction}
-              onChange={(v) => {
-                const d = v as 'outflow' | 'inflow';
-                setDirection(d);
-                setCategory(d === 'inflow' ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0]);
-              }}
-              options={[
-                { label: '记一笔支出', value: 'outflow' },
-                { label: '记一笔收入/拨入', value: 'inflow' },
-              ]}
-            />
-          </div>
-
-          {/* 1-Click Category Quick Pills */}
-          <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
-            {currentCategories.map((c) => {
-              const active = category === c;
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => {
-                    setCategory(c);
-                    setTimeout(() => amountRef.current?.focus(), 10);
-                  }}
-                  className={cn(
-                    'rounded-full px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
-                    active
-                      ? 'bg-[#18181B] text-white shadow-2xs'
-                      : 'bg-[#F6F6F3] text-[#57534E] ring-1 ring-inset ring-[#E6E5E0] hover:bg-[#EFECE6] hover:text-[#18181B]',
-                  )}
-                >
-                  {c}
-                </button>
-              );
-            })}
-          </div>
-
-          <form
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              createMutation.mutate();
-            }}
-            className="space-y-3"
-          >
-            {/* Primary Row */}
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12 items-end">
-              <div className="lg:col-span-2">
-                <label className="mb-1 block text-[11px] font-medium text-[#8C877E]">业务日期</label>
-                <Input type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} required />
-              </div>
-
-              <div className="lg:col-span-3">
-                <label className="mb-1 block text-[11px] font-medium text-[#8C877E]">归属店铺</label>
-                <AntSelect
-                  showSearch
-                  allowClear
-                  placeholder="选择店铺"
-                  value={entryStoreId || undefined}
-                  onChange={(v) => setEntryStoreId(v || '')}
-                  style={{ width: '100%' }}
-                  optionFilterProp="label"
-                  options={(storesQuery.data ?? []).map((st) => ({ value: st.id, label: st.name }))}
-                />
-              </div>
-
-              <div className="lg:col-span-4">
-                <label className="mb-1 block text-[11px] font-medium text-[#8C877E]">金额（人民币 CNY）</label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono-num text-sm font-semibold text-[#8C877E]">
-                    ¥
-                  </span>
-                  <input
-                    ref={amountRef}
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={amountCny}
-                    onChange={(e) => setAmountCny(e.target.value)}
-                    placeholder="0.00"
-                    required
-                    className="h-[34px] w-full rounded-[7px] border border-[#D6D3CD] bg-white pl-7 pr-3 text-right font-mono-num text-sm font-semibold text-[#18181B] placeholder:text-[#A8A29E] focus:border-[#18181B] focus:outline-none focus:ring-2 focus:ring-zinc-900/10"
-                  />
-                </div>
-              </div>
-
-              <div className="lg:col-span-3">
-                <Button type="submit" className="w-full" disabled={createMutation.isPending}>
-                  <Plus className="h-3.5 w-3.5" />
-                  {createMutation.isPending ? '保存中…' : '保存并继续 (Enter)'}
-                </Button>
-              </div>
-            </div>
-
-            {/* Secondary Row: Purchase fields or Note */}
-            {isPurchase ? (
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12 items-end rounded-[8px] bg-[#FAF9F6] p-2.5 ring-1 ring-[#EFECE6]">
-                <div className="lg:col-span-3">
-                  <label className="mb-1 block text-[11px] font-medium text-[#8C877E]">Lotmi 订单号（选填）</label>
-                  <Input value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder="如 12345-0001-1" />
-                </div>
-                <div className="lg:col-span-3">
-                  <div className="mb-1 flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-[#8C877E]">采购平台</label>
-                    <div className="flex items-center gap-1">
-                      {QUICK_PLATFORMS.map((pf) => (
-                        <button
-                          key={pf}
-                          type="button"
-                          onClick={() => setVendorPlatform(pf)}
-                          className={cn(
-                            'rounded px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer',
-                            vendorPlatform === pf
-                              ? 'bg-[#18181B] text-white'
-                              : 'bg-white text-[#57534E] ring-1 ring-[#E6E5E0] hover:bg-[#EFECE6]',
-                          )}
-                        >
-                          {pf}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <Input
-                    value={vendorPlatform}
-                    onChange={(e) => setVendorPlatform(e.target.value)}
-                    placeholder="点上方快捷填入或手填"
-                  />
-                </div>
-                <div className="lg:col-span-3">
-                  <label className="mb-1 block text-[11px] font-medium text-[#8C877E]">采购单号（选填）</label>
-                  <Input value={purchaseRef} onChange={(e) => setPurchaseRef(e.target.value)} placeholder="采购平台单号" />
-                </div>
-                <div className="lg:col-span-3">
-                  <label className="mb-1 block text-[11px] font-medium text-[#8C877E]">备注说明（选填）</label>
-                  <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="补充说明" />
-                </div>
-              </div>
-            ) : (
-              <div>
-                <Input
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="备注：用途、经办事项或补充说明（选填）"
-                />
-              </div>
-            )}
-          </form>
-        </Card>
+        <LedgerEntryCard
+          amountRef={amountRef}
+          stores={stores}
+          businessDate={businessDate}
+          entryStoreId={entryStoreId}
+          direction={direction}
+          category={category}
+          amountCny={amountCny}
+          orderRef={orderRef}
+          vendorPlatform={vendorPlatform}
+          purchaseRef={purchaseRef}
+          note={note}
+          submitting={createMutation.isPending}
+          onBusinessDateChange={setBusinessDate}
+          onStoreChange={setEntryStoreId}
+          onDirectionChange={setDirection}
+          onCategoryChange={setCategory}
+          onAmountChange={setAmountCny}
+          onOrderRefChange={setOrderRef}
+          onVendorPlatformChange={setVendorPlatform}
+          onPurchaseRefChange={setPurchaseRef}
+          onNoteChange={setNote}
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            createMutation.mutate();
+          }}
+        />
       ) : null}
 
-      {/* Unified Filter Toolbar + Ledger Table Card */}
-      <div className="rounded-[10px] border border-[#E6E5E0] bg-white shadow-[0_1px_2px_rgba(24,24,27,0.03)] overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5E0] bg-[#FAF9F6]/60 px-3.5 py-2.5">
+      {/* Layer 2 & 3: Unified Toolbar + Embedded Table */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-48">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#8C877E]" />
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 className="pl-8"
                 placeholder="搜分类 / 备注 / 单号"
@@ -534,18 +381,15 @@ export function LedgerPage() {
               placeholder="全部店铺"
               value={filterStore}
               onChange={(v) => set({ ledger_store_id: v || null })}
-              style={{ width: 140 }}
+              style={{ width: 144 }}
               optionFilterProp="label"
-              options={[
-                { value: '', label: '全部店铺' },
-                ...(storesQuery.data ?? []).map((st) => ({ value: st.id, label: st.name })),
-              ]}
+              options={[{ value: '', label: '全部店铺' }, ...stores.map((st) => ({ value: st.id, label: st.name }))]}
             />
             <AntSelect
               placeholder="全部方向"
               value={filterDirection}
               onChange={(v) => set({ direction: v || null })}
-              style={{ width: 108 }}
+              style={{ width: 112 }}
               options={[
                 { value: '', label: '全部方向' },
                 { value: 'outflow', label: '支出' },
@@ -557,7 +401,7 @@ export function LedgerPage() {
               placeholder="全部分类"
               value={filterCategory}
               onChange={(v) => set({ category: v || null })}
-              style={{ width: 140 }}
+              style={{ width: 144 }}
               optionFilterProp="label"
               options={[
                 { value: '', label: '全部分类' },
@@ -566,8 +410,9 @@ export function LedgerPage() {
               ]}
             />
             <RangePicker
+              presets={DATE_PRESETS}
               value={rangeVal}
-              style={{ width: 220 }}
+              style={{ width: 224 }}
               placeholder={['开始日期', '结束日期']}
               onChange={(vals) => {
                 if (!vals || !vals[0] || !vals[1]) set({ date_from: null, date_to: null });
@@ -575,6 +420,7 @@ export function LedgerPage() {
               }}
             />
           </div>
+
           {hasFilters ? (
             <Button
               variant="ghost"
@@ -584,94 +430,47 @@ export function LedgerPage() {
               }
             >
               <X className="h-3.5 w-3.5" />
-              清除筛选
+              重置
             </Button>
           ) : null}
         </div>
 
-        <div className="[&>div]:rounded-none [&>div]:border-0 [&>div]:shadow-none">
-          <DataTable
-            columns={columns}
-            data={ledgerQuery.data?.items ?? []}
-            loading={ledgerQuery.isLoading}
-            emptyText="暂无资金流水记录。"
-            page={ledgerQuery.data?.page ?? page}
-            pageSize={ledgerQuery.data?.page_size ?? 30}
-            total={ledgerQuery.data?.total ?? 0}
-            onPageChange={(p) => set({ page: String(p) })}
-          />
-        </div>
-      </div>
+        <DataTable
+          embedded
+          columns={columns}
+          data={ledgerQuery.data?.items ?? []}
+          loading={ledgerQuery.isLoading}
+          emptyText="暂无资金流水记录。"
+          page={ledgerQuery.data?.page ?? page}
+          pageSize={ledgerQuery.data?.page_size ?? 30}
+          total={ledgerQuery.data?.total ?? 0}
+          onPageChange={(p) => set({ page: String(p) })}
+        />
+      </Card>
 
-      {/* Edit / Correct Entry Modal */}
-      <Modal
-        open={Boolean(editingRow)}
-        title="修改记录"
-        subtitle={editingRow ? `原记录：${editingRow.business_date} · ${editingRow.category} · ¥${editingRow.amount_cny}` : undefined}
+      <LedgerEditModal
+        row={editingRow}
+        date={editDate}
+        category={editCategory}
+        amount={editAmount}
+        orderRef={editOrderRef}
+        platform={editPlatform}
+        purchaseRef={editPurchaseRef}
+        note={editNote}
+        submitting={updateMutation.isPending}
+        onDateChange={setEditDate}
+        onCategoryChange={setEditCategory}
+        onAmountChange={setEditAmount}
+        onOrderRefChange={setEditOrderRef}
+        onPlatformChange={setEditPlatform}
+        onPurchaseRefChange={setEditPurchaseRef}
+        onNoteChange={setEditNote}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          updateMutation.mutate();
+        }}
         onClose={() => setEditingRow(null)}
-        widthClass="max-w-md"
-      >
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            updateMutation.mutate();
-          }}
-          className="space-y-3"
-        >
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#57534E]">业务日期</label>
-              <Input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#57534E]">金额 (CNY)</label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={editAmount}
-                onChange={(e) => setEditAmount(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#57534E]">收支分类</label>
-            <AntSelect
-              value={editCategory}
-              onChange={(v) => setEditCategory(v)}
-              style={{ width: '100%' }}
-              options={(editingRow?.direction === 'inflow' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => ({
-                value: c,
-                label: c,
-              }))}
-            />
-          </div>
-          {editCategory === PURCHASE_CATEGORY ? (
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#57534E]">订单号</label>
-                <Input value={editOrderRef} onChange={(e) => setEditOrderRef(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#57534E]">采购平台</label>
-                <Input value={editPlatform} onChange={(e) => setEditPlatform(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#57534E]">采购单号</label>
-                <Input value={editPurchaseRef} onChange={(e) => setEditPurchaseRef(e.target.value)} />
-              </div>
-            </div>
-          ) : null}
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#57534E]">备注</label>
-            <Input placeholder="选填" value={editNote} onChange={(e) => setEditNote(e.target.value)} />
-          </div>
-          <Button type="submit" className="w-full" disabled={updateMutation.isPending}>
-            {updateMutation.isPending ? '保存中…' : '保存更正'}
-          </Button>
-        </form>
-      </Modal>
+      />
     </PageLayout>
   );
 }

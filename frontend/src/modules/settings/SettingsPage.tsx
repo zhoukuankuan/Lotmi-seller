@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Segmented } from 'antd';
+import { type ColumnDef } from '@tanstack/react-table';
 import { Pencil, Plus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import type { components } from '@/shared/api/schema';
+import { useStores } from '@/shared/hooks/useStores';
+import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
-import { Card } from '@/shared/ui/Card';
-import { Input, Select } from '@/shared/ui/Fields';
-import { Modal } from '@/shared/ui/Overlay';
+import { DataTable } from '@/shared/ui/DataTable';
 import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
+import { Tabs } from '@/shared/ui/Tabs';
+import { FeeRuleModal, UserEditModal } from './components/SettingsModals';
 
 type FeeRuleItem = components['schemas']['FeeRuleResponse'];
 type UserItem = components['schemas']['UserResponse'];
@@ -20,8 +22,10 @@ export function SettingsPage() {
   const isAdmin = user?.role === 'admin';
   const canWriteRules = user?.role === 'admin' || user?.role === 'finance';
   const qc = useQueryClient();
+  const { get, set } = useUrlFilters();
 
-  const [tab, setTab] = useState<'rules' | 'users'>('rules');
+  const rawTab = get('tab', 'rules');
+  const tab: 'rules' | 'users' = isAdmin && rawTab === 'users' ? 'users' : 'rules';
   const [msg, setMsg] = useState<string | null>(null);
 
   // Fee Rule Create/Edit Modal state
@@ -48,14 +52,9 @@ export function SettingsPage() {
   const [changePwd, setChangePwd] = useState(false);
   const [role, setRole] = useState<'admin' | 'finance' | 'viewer'>('finance');
 
-  const storesQuery = useQuery({
-    queryKey: ['stores-select'],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/stores', { params: { query: { page_size: 200 } } });
-      if (error) throw error;
-      return data.items;
-    },
-  });
+  const storesQuery = useStores();
+  const stores = useMemo(() => storesQuery.data ?? [], [storesQuery.data]);
+  const storeMap = useMemo(() => new Map(stores.map((s) => [s.id, s.name])), [stores]);
 
   const rulesQuery = useQuery({
     queryKey: ['fee-rules'],
@@ -222,12 +221,135 @@ export function SettingsPage() {
     onError: (err) => setMsg(extractErrorMessage(err, '更新账号状态失败')),
   });
 
-  const storeMap = new Map((storesQuery.data ?? []).map((s) => [s.id, s.name]));
+  const ruleColumns = useMemo<ColumnDef<FeeRuleItem>[]>(
+    () => [
+      {
+        header: '规则名称',
+        cell: ({ row }) => (
+          <div>
+            <div className="font-medium text-foreground">{row.original.name}</div>
+            {row.original.note ? <div className="mt-0.5 text-xs text-muted-foreground">{row.original.note}</div> : null}
+          </div>
+        ),
+      },
+      {
+        header: '费用分类',
+        cell: ({ row }) => <Badge tone="blue">{row.original.fee_type}</Badge>,
+      },
+      {
+        header: '适用范围',
+        cell: ({ row }) => (
+          <Badge tone="neutral">
+            {row.original.store_id ? storeMap.get(row.original.store_id) ?? row.original.store_id : '全局默认'}
+          </Badge>
+        ),
+      },
+      {
+        header: '计费规则',
+        cell: ({ row }) => {
+          const r = row.original;
+          return (
+            <div className="font-mono-num text-[13px] text-foreground">
+              <span>{r.calc_mode} · </span>
+              <span className="font-semibold">
+                {r.rate_value} {r.calc_mode === 'fixed_per_unit' ? r.currency : '%'}
+              </span>
+              {r.min_per_unit || r.max_per_unit ? (
+                <div className="text-xs text-muted-foreground">
+                  限额 {r.min_per_unit ?? '-'} ~ {r.max_per_unit ?? '-'} {r.currency}
+                </div>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      {
+        header: '状态',
+        cell: ({ row }) => (
+          <Badge tone={row.original.is_active ? 'emerald' : 'neutral'}>
+            {row.original.is_active ? '启用' : '停用'}
+          </Badge>
+        ),
+      },
+      {
+        header: () => <div className="text-right">操作</div>,
+        id: 'actions',
+        cell: ({ row }) =>
+          canWriteRules ? (
+            <div className="flex items-center justify-end gap-1.5">
+              <Button variant="ghost" size="sm" onClick={() => openEditRule(row.original)}>
+                <Pencil className="h-3.5 w-3.5" />
+                编辑
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => toggleRuleMutation.mutate({ id: row.original.id, isActive: row.original.is_active })}
+              >
+                {row.original.is_active ? '停用' : '启用'}
+              </Button>
+            </div>
+          ) : null,
+      },
+    ],
+    [canWriteRules, storeMap, toggleRuleMutation],
+  );
+
+  const userColumns = useMemo<ColumnDef<UserItem>[]>(
+    () => [
+      {
+        header: '成员',
+        cell: ({ row }) => (
+          <div>
+            <div className="font-medium text-foreground">{row.original.display_name}</div>
+            <div className="font-mono-num text-xs text-muted-foreground">@{row.original.username}</div>
+          </div>
+        ),
+      },
+      {
+        header: '角色',
+        cell: ({ row }) => <Badge tone="blue">{row.original.role}</Badge>,
+      },
+      {
+        header: '状态',
+        cell: ({ row }) => (
+          <Badge tone={row.original.is_active ? 'emerald' : 'neutral'}>
+            {row.original.is_active ? '正常' : '停用'}
+          </Badge>
+        ),
+      },
+      {
+        header: () => <div className="text-right">操作</div>,
+        id: 'actions',
+        cell: ({ row }) => {
+          const u = row.original;
+          return (
+            <div className="flex items-center justify-end gap-1.5">
+              <Button variant="ghost" size="sm" onClick={() => openEditUser(u)}>
+                <Pencil className="h-3.5 w-3.5" />
+                编辑
+              </Button>
+              {u.id !== user?.id ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={toggleUserMutation.isPending}
+                  onClick={() => toggleUserMutation.mutate({ id: u.id, isActive: u.is_active })}
+                >
+                  {u.is_active ? '停用' : '启用'}
+                </Button>
+              ) : null}
+            </div>
+          );
+        },
+      },
+    ],
+    [toggleUserMutation, user?.id],
+  );
 
   return (
     <PageLayout
-      title="费率规则与权限设置"
-      subtitle="管理可配置在途费率估算规则（修改后自动重算关联订单），以及管理员 / 财务 / 只读团队账号"
+      title="费率与权限"
       actions={
         tab === 'rules' && canWriteRules ? (
           <Button onClick={openCreateRule}>
@@ -243,9 +365,9 @@ export function SettingsPage() {
       }
     >
       <div className="flex items-center justify-between">
-        <Segmented
+        <Tabs
           value={tab}
-          onChange={(v) => setTab(v as 'rules' | 'users')}
+          onChange={(v) => set({ tab: v === 'rules' ? null : v })}
           options={[
             { label: '费率规则', value: 'rules' },
             ...(isAdmin ? [{ label: '团队账号', value: 'users' as const }] : []),
@@ -256,239 +378,71 @@ export function SettingsPage() {
       {msg ? <NoticeBanner tone="neutral">{msg}</NoticeBanner> : null}
 
       {tab === 'rules' ? (
-        <Card className="divide-y divide-slate-100">
-          {(rulesQuery.data ?? []).map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
-              <div>
-                <div className="flex flex-wrap items-center gap-1.5 font-medium text-slate-900">
-                  <span>{r.name}</span>
-                  <Badge tone="blue">{r.fee_type}</Badge>
-                  <Badge tone="neutral">
-                    {r.store_id ? `店铺：${storeMap.get(r.store_id) ?? r.store_id}` : '全局默认'}
-                  </Badge>
-                  <Badge tone={r.is_active ? 'emerald' : 'neutral'}>{r.is_active ? '启用' : '停用'}</Badge>
-                </div>
-                <div className="mt-1 text-[11px] text-slate-500">
-                  模式：{r.calc_mode} · 数值：{r.rate_value} {r.calc_mode === 'fixed_per_unit' ? r.currency : '%'}
-                  {r.min_per_unit || r.max_per_unit
-                    ? `（单件限额 ${r.min_per_unit ?? '-'} ~ ${r.max_per_unit ?? '-'} ${r.currency}）`
-                    : ''}
-                  {r.note ? ` · ${r.note}` : ''}
-                </div>
-              </div>
-              {canWriteRules ? (
-                <div className="flex items-center gap-1.5">
-                  <Button variant="ghost" size="sm" onClick={() => openEditRule(r)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                    编辑
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => toggleRuleMutation.mutate({ id: r.id, isActive: r.is_active })}
-                  >
-                    {r.is_active ? '停用' : '启用'}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </Card>
+        <DataTable
+          columns={ruleColumns}
+          data={rulesQuery.data ?? []}
+          loading={rulesQuery.isLoading}
+          emptyText="尚未配置估算费率规则"
+        />
       ) : (
-        <Card className="divide-y divide-slate-100">
-          {(usersQuery.data ?? []).map((u) => (
-            <div key={u.id} className="flex items-center justify-between px-4 py-2.5 text-xs">
-              <div>
-                <div className="font-medium text-slate-900">{u.display_name}</div>
-                <div className="font-mono text-[11px] text-slate-500">@{u.username}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge tone="blue">{u.role}</Badge>
-                <Badge tone={u.is_active ? 'emerald' : 'neutral'}>{u.is_active ? '正常' : '停用'}</Badge>
-                <Button variant="ghost" size="sm" onClick={() => openEditUser(u)}>
-                  <Pencil className="h-3.5 w-3.5" />
-                  编辑
-                </Button>
-                {u.id !== user?.id ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={toggleUserMutation.isPending}
-                    onClick={() => toggleUserMutation.mutate({ id: u.id, isActive: u.is_active })}
-                  >
-                    {u.is_active ? '停用' : '启用'}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </Card>
+        <DataTable
+          columns={userColumns}
+          data={usersQuery.data ?? []}
+          loading={usersQuery.isLoading}
+          emptyText="暂无团队账号"
+        />
       )}
 
-      {/* Create / Edit Fee Rule Modal */}
-      <Modal
+      <FeeRuleModal
         open={ruleModal}
-        title={editingRule ? `编辑费率 · ${editingRule.name}` : '新增费率'}
+        editingRule={editingRule}
+        stores={stores}
+        ruleStoreId={ruleStoreId}
+        ruleName={ruleName}
+        feeType={feeType}
+        calcMode={calcMode}
+        rateValue={rateValue}
+        minUnit={minUnit}
+        maxUnit={maxUnit}
+        ruleCurrency={ruleCurrency}
+        ruleNote={ruleNote}
+        saving={saveRuleMutation.isPending}
+        onStoreIdChange={setRuleStoreId}
+        onNameChange={setRuleName}
+        onFeeTypeChange={setFeeType}
+        onCalcModeChange={setCalcMode}
+        onRateValueChange={setRateValue}
+        onMinUnitChange={setMinUnit}
+        onMaxUnitChange={setMaxUnit}
+        onCurrencyChange={setRuleCurrency}
+        onNoteChange={setRuleNote}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          saveRuleMutation.mutate();
+        }}
         onClose={() => setRuleModal(false)}
-        widthClass="max-w-md"
-      >
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            saveRuleMutation.mutate();
-          }}
-          className="space-y-3"
-        >
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">规则名称</label>
-            <Input
-              value={ruleName}
-              onChange={(e) => setRuleName(e.target.value)}
-              placeholder="如：旗舰店跨境物流暂估"
-              required
-            />
-          </div>
-          {!editingRule ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">适用范围</label>
-                <Select className="w-full" value={ruleStoreId} onChange={(e) => setRuleStoreId(e.target.value)}>
-                  <option value="">全局默认</option>
-                  {(storesQuery.data ?? []).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">费用分类</label>
-                <Select className="w-full" value={feeType} onChange={(e) => setFeeType(e.target.value as any)}>
-                  <option value="logistics">物流费 (logistics)</option>
-                  <option value="commission">佣金 (commission)</option>
-                  <option value="acquiring">收单费 (acquiring)</option>
-                  <option value="electronic_service">电子服务费</option>
-                  <option value="contract_conclusion">合同订立费</option>
-                  <option value="other">其他费用</option>
-                </Select>
-              </div>
-            </div>
-          ) : null}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">计算模式</label>
-              <Select className="w-full" value={calcMode} onChange={(e) => setCalcMode(e.target.value as any)}>
-                <option value="fixed_per_unit">按件固定金额</option>
-                <option value="percent">按销售额百分比 (%)</option>
-                <option value="percent_with_clamp">百分比 + 单件上下限</option>
-              </Select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                数值（{calcMode === 'fixed_per_unit' ? ruleCurrency : '%'}）
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                value={rateValue}
-                onChange={(e) => setRateValue(e.target.value)}
-                required
-              />
-            </div>
-          </div>
-          {calcMode === 'percent_with_clamp' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">单件下限</label>
-                <Input type="number" step="0.01" min="0" value={minUnit} onChange={(e) => setMinUnit(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">单件上限</label>
-                <Input type="number" step="0.01" min="0" value={maxUnit} onChange={(e) => setMaxUnit(e.target.value)} />
-              </div>
-            </div>
-          ) : null}
-          <div className="grid grid-cols-2 gap-2.5">
-            {!editingRule ? (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">币种</label>
-                <Select className="w-full" value={ruleCurrency} onChange={(e) => setRuleCurrency(e.target.value)}>
-                  <option value="RUB">RUB</option>
-                  <option value="CNY">CNY</option>
-                </Select>
-              </div>
-            ) : null}
-            <div className={editingRule ? 'col-span-2' : ''}>
-              <label className="mb-1 block text-xs font-medium text-slate-700">备注</label>
-              <Input value={ruleNote} onChange={(e) => setRuleNote(e.target.value)} placeholder="依据说明" />
-            </div>
-          </div>
-          <Button type="submit" className="w-full" disabled={saveRuleMutation.isPending}>
-            {editingRule ? '保存规则修改' : '保存费率规则'}
-          </Button>
-        </form>
-      </Modal>
+      />
 
-      {/* Create / Edit User Modal */}
-      <Modal
+      <UserEditModal
         open={userModal}
-        title={editingUser ? `编辑账号 · @${editingUser.username}` : '新增账号'}
+        editingUser={editingUser}
+        username={username}
+        displayName={displayName}
+        role={role}
+        changePwd={changePwd}
+        password={password}
+        saving={saveUserMutation.isPending}
+        onUsernameChange={setUsername}
+        onDisplayNameChange={setDisplayName}
+        onRoleChange={setRole}
+        onChangePwdChange={setChangePwd}
+        onPasswordChange={setPassword}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          saveUserMutation.mutate();
+        }}
         onClose={() => setUserModal(false)}
-        widthClass="max-w-md"
-      >
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            saveUserMutation.mutate();
-          }}
-          className="space-y-3"
-        >
-          {!editingUser ? (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">用户名</label>
-              <Input value={username} onChange={(e) => setUsername(e.target.value)} required />
-            </div>
-          ) : null}
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">显示名称</label>
-            <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">角色</label>
-            <Select className="w-full" value={role} onChange={(e) => setRole(e.target.value as any)}>
-              <option value="finance">财务（维护成本、汇率、结算、记账）</option>
-              <option value="viewer">只读（查看报表与导出）</option>
-              <option value="admin">管理员（全部权限含店铺与账号）</option>
-            </Select>
-          </div>
-          {editingUser ? (
-            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={changePwd}
-                onChange={(e) => setChangePwd(e.target.checked)}
-                className="rounded border-slate-300 text-indigo-600"
-              />
-              重置密码（勾选后留空即设为空密码）
-            </label>
-          ) : null}
-          {!editingUser || changePwd ? (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">密码（可留空）</label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="可留空（无密码）"
-              />
-            </div>
-          ) : null}
-          <Button type="submit" className="w-full" disabled={saveUserMutation.isPending}>
-            {editingUser ? '保存修改' : '创建账号'}
-          </Button>
-        </form>
-      </Modal>
+      />
     </PageLayout>
   );
 }

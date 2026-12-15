@@ -7,13 +7,15 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
 import type { components } from '@/shared/api/schema';
-import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
+import { useStoreSelection } from '@/shared/hooks/useStores';
+import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { DataTable } from '@/shared/ui/DataTable';
 import { Input } from '@/shared/ui/Fields';
 import { Drawer } from '@/shared/ui/Overlay';
 import { FilterBar, PageLayout } from '@/shared/ui/PageLayout';
+import { Tabs } from '@/shared/ui/Tabs';
 import { formatMoney } from '@/shared/utils/cn';
 
 type SkuRow = components['schemas']['SkuCatalogItemResponse'];
@@ -24,6 +26,7 @@ export function CostsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
+  const { storeId, setStoreId, storeOptions } = useStoreSelection();
 
   const q = get('q');
   const missingOnly = get('missing_only') === 'true';
@@ -38,17 +41,6 @@ export function CostsPage() {
   const [note, setNote] = useState('');
   const [receipt, setReceipt] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-
-  const storesQuery = useQuery({
-    queryKey: ['stores-select'],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/stores', { params: { query: { page_size: 200 } } });
-      if (error) throw error;
-      return data.items;
-    },
-  });
-
-  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
 
   const catalogQuery = useQuery({
     queryKey: ['costs-catalog', storeId, q, missingOnly, page],
@@ -162,8 +154,8 @@ export function CostsPage() {
         header: 'SKU / 商品',
         cell: ({ row }) => (
           <div>
-            <div className="font-mono text-xs font-semibold text-slate-900">{row.original.sku}</div>
-            <div className="text-[11px] text-slate-500">
+            <div className="font-mono-num text-[13px] font-semibold text-foreground">{row.original.sku}</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
               {row.original.product_name || row.original.offer_id || '—'}
             </div>
           </div>
@@ -180,9 +172,10 @@ export function CostsPage() {
           ),
       },
       {
-        header: '最新单价 (CNY)',
+        header: () => <div className="text-right">最新单价 (CNY)</div>,
+        id: 'latest_unit_cost_cny',
         cell: ({ row }) => (
-          <div className="text-right font-mono tabular-nums font-medium">
+          <div className="text-right font-mono-num font-medium text-foreground">
             {formatMoney(row.original.latest_unit_cost_cny)}
           </div>
         ),
@@ -190,35 +183,41 @@ export function CostsPage() {
       {
         header: '最新生效日 / 最早发货日',
         cell: ({ row }) => (
-          <div className="text-xs tabular-nums text-slate-600">
+          <div className="font-mono-num text-xs text-muted-foreground">
             {row.original.latest_effective_from || '—'} / {row.original.earliest_ship_date || '—'}
           </div>
         ),
       },
       {
-        header: '关联订单数',
-        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.order_count}</div>,
+        header: () => <div className="text-right">关联订单数</div>,
+        id: 'order_count',
+        cell: ({ row }) => (
+          <div className="text-right font-mono-num text-muted-foreground">{row.original.order_count}</div>
+        ),
       },
       {
-        header: '操作',
+        header: () => <div className="text-right">操作</div>,
+        id: 'actions',
         cell: ({ row }) => (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setReceipt(null);
-              setFormError(null);
-              setUnitCost('');
-              setEffectiveFrom('');
-              setActiveSku({
-                storeId: row.original.store_id,
-                sku: row.original.sku,
-                productName: row.original.product_name,
-              });
-            }}
-          >
-            {canWrite ? '维护版本' : '查看版本'}
-          </Button>
+          <div className="flex justify-end">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setReceipt(null);
+                setFormError(null);
+                setUnitCost('');
+                setEffectiveFrom('');
+                setActiveSku({
+                  storeId: row.original.store_id,
+                  sku: row.original.sku,
+                  productName: row.original.product_name,
+                });
+              }}
+            >
+              {canWrite ? '维护版本' : '查看版本'}
+            </Button>
+          </div>
         ),
       },
     ],
@@ -228,7 +227,6 @@ export function CostsPage() {
   return (
     <PageLayout
       title="SKU 采购成本"
-      subtitle="按店铺 + SKU + 生效日期管理采购成本版本 · 首次录入留空生效日自动覆盖最早发货日并重算关联订单"
       actions={
         <a
           href={storeId ? `/api/costs/export.xlsx?store_id=${encodeURIComponent(storeId)}` : '/api/costs/export.xlsx'}
@@ -242,8 +240,19 @@ export function CostsPage() {
       }
     >
       <FilterBar>
+        <Tabs
+          value={missingOnly ? 'missing' : 'all'}
+          onChange={(v) => updateParam({ missing_only: v === 'missing' ? 'true' : null })}
+          options={[
+            { label: '全部 SKU', value: 'all' },
+            { label: '仅看缺成本', value: 'missing' },
+          ]}
+        />
+
+        <div className="h-5 w-px bg-border hidden sm:block" />
+
         <div className="relative w-60">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#8C877E]" />
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             className="pl-8"
             placeholder="搜索 SKU / Offer ID / 商品名"
@@ -251,6 +260,7 @@ export function CostsPage() {
             onChange={(e) => updateParam({ q: e.target.value })}
           />
         </div>
+
         <AntSelect
           showSearch
           placeholder="全部店铺"
@@ -258,20 +268,8 @@ export function CostsPage() {
           onChange={(v) => setStoreId(v || '')}
           style={{ minWidth: 168 }}
           optionFilterProp="label"
-          options={[
-            { value: '', label: '全部店铺' },
-            ...(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
-          ]}
+          options={storeOptions}
         />
-        <label className="flex items-center gap-1.5 px-2 text-xs text-[#57534E] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={missingOnly}
-            onChange={(e) => updateParam({ missing_only: e.target.checked ? 'true' : null })}
-            className="rounded border-[#D6D3CD] accent-[#18181B]"
-          />
-          仅看缺成本 SKU
-        </label>
       </FilterBar>
 
       <DataTable
@@ -296,10 +294,10 @@ export function CostsPage() {
       >
         <div className="space-y-5">
           {receipt ? (
-            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
               <div className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                <div className="space-y-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                <div className="space-y-2.5">
                   <div>{receipt}</div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button variant="secondary" size="sm" onClick={openNextMissing}>
@@ -318,11 +316,11 @@ export function CostsPage() {
           ) : null}
 
           {canWrite ? (
-            <form onSubmit={handleSave} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
-              <div className="text-xs font-semibold text-slate-800">新增采购成本版本</div>
-              <div className="grid grid-cols-2 gap-2.5">
+            <form onSubmit={handleSave} className="space-y-3.5 rounded-lg border border-border bg-muted/40 p-4">
+              <div className="text-[13px] font-semibold text-foreground">新增采购成本版本</div>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">单件采购成本 (CNY)</label>
+                  <label className="mb-1.5 block text-xs font-medium text-foreground">单件采购成本 (CNY)</label>
                   <Input
                     type="number"
                     step="0.01"
@@ -334,27 +332,16 @@ export function CostsPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    生效日期
-                  </label>
-                  <Input
-                    type="date"
-                    value={effectiveFrom}
-                    onChange={(e) => setEffectiveFrom(e.target.value)}
-                  />
+                  <label className="mb-1.5 block text-xs font-medium text-foreground">生效日期</label>
+                  <Input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+                  <div className="mt-1 text-xs text-muted-foreground">首次录入留空将自动覆盖最早发货日</div>
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-600">备注（可选）</label>
-                <Input
-                  placeholder="如：12月工厂调价"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
+                <label className="mb-1.5 block text-xs font-medium text-foreground">备注（可选）</label>
+                <Input placeholder="如：12月工厂调价" value={note} onChange={(e) => setNote(e.target.value)} />
               </div>
-              {formError ? (
-                <div className="text-xs text-rose-600">{formError}</div>
-              ) : null}
+              {formError ? <div className="text-xs text-red-600">{formError}</div> : null}
               <Button type="submit" disabled={saveMutation.isPending}>
                 <Plus className="h-3.5 w-3.5" />
                 {saveMutation.isPending ? '保存并重算中…' : '保存成本并重算关联订单'}
@@ -363,16 +350,16 @@ export function CostsPage() {
           ) : null}
 
           <div>
-            <h3 className="mb-2 text-xs font-semibold text-slate-700">历史版本记录</h3>
-            <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
+            <h3 className="mb-2.5 text-[13px] font-semibold text-foreground">历史版本记录</h3>
+            <div className="divide-y divide-border/70 rounded-lg border border-border bg-card">
               {(versionsQuery.data ?? []).length === 0 ? (
-                <div className="px-3 py-6 text-center text-xs text-slate-400">暂无已录入版本</div>
+                <div className="px-4 py-8 text-center text-xs text-muted-foreground">暂无已录入版本</div>
               ) : (
                 (versionsQuery.data ?? []).map((v) => (
-                  <div key={v.id} className="flex items-center justify-between px-3 py-2.5 text-xs">
+                  <div key={v.id} className="flex items-center justify-between px-4 py-3 text-[13px]">
                     <div>
-                      <div className="font-mono font-semibold text-slate-900">¥{v.unit_cost_cny}</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="font-mono-num font-semibold text-foreground">¥{v.unit_cost_cny}</div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
                         生效日：{v.effective_from} {v.note ? `· ${v.note}` : ''}
                       </div>
                     </div>
