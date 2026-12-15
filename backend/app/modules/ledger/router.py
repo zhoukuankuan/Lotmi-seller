@@ -61,7 +61,7 @@ def _serialize(e: CashLedgerEntry, store_names: dict[str, str]) -> LedgerEntryRe
     return LedgerEntryResponse(
         id=e.id,
         store_id=e.store_id,
-        store_name=store_names.get(e.store_id) if e.store_id else "公司公账/通用",
+        store_name=store_names.get(e.store_id) if e.store_id else "—",
         business_date=e.business_date,
         direction=e.direction,
         entry_type=e.entry_type,
@@ -359,7 +359,7 @@ def export_ledger_excel(
     for e in rows:
         ws.append([
             e.business_date.isoformat(),
-            store_names.get(e.store_id, "公司公账/通用") if e.store_id else "公司公账/通用",
+            store_names.get(e.store_id, "—") if e.store_id else "—",
             "收入" if e.direction == LedgerDirection.inflow else "支出",
             e.entry_type.value,
             e.category,

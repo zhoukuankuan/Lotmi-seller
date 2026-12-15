@@ -39,10 +39,10 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .lotmi-enter {
-  animation: lotmiFadeUp 0.22s ease-out both;
+  animation: lotmiFadeUp 0.22s ease-out;
 }

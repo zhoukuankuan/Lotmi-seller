@@ -22,6 +22,9 @@ class SyncRunResponse(BaseModel):
     orders_upserted: int
     transactions_upserted: int
     orders_recomputed: int
+    progress_stage: str | None = None
+    progress_message: str | None = None
+    progress_percent: int = 0
     error_message: str | None
     started_at: datetime
     finished_at: datetime | None

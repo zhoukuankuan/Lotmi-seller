@@ -1,6 +1,6 @@
 ﻿param(
     [switch]$Lan,
-    [int]$Port = 8080
+    [int]$Port = 8090
 )
 
 $ErrorActionPreference = "Stop"

@@ -226,18 +226,17 @@ export function SettingsPage() {
 
   return (
     <PageLayout
-      title="费率规则与权限设置"
-      subtitle="管理可配置在途费率估算规则（修改后自动重算关联订单），以及管理员 / 财务 / 只读团队账号"
+      title="费率与账号"
       actions={
         tab === 'rules' && canWriteRules ? (
           <Button onClick={openCreateRule}>
             <Plus className="h-3.5 w-3.5" />
-            新增费率规则
+            新增费率
           </Button>
         ) : tab === 'users' && isAdmin ? (
           <Button onClick={openCreateUser}>
             <Plus className="h-3.5 w-3.5" />
-            新建成员账号
+            新增账号
           </Button>
         ) : null
       }
@@ -247,8 +246,8 @@ export function SettingsPage() {
           value={tab}
           onChange={(v) => setTab(v as 'rules' | 'users')}
           options={[
-            { label: '可配置费率规则引擎', value: 'rules' },
-            ...(isAdmin ? [{ label: '用户与角色权限', value: 'users' as const }] : []),
+            { label: '费率规则', value: 'rules' },
+            ...(isAdmin ? [{ label: '团队账号', value: 'users' as const }] : []),
           ]}
         />
       </div>
@@ -328,7 +327,7 @@ export function SettingsPage() {
       {/* Create / Edit Fee Rule Modal */}
       <Modal
         open={ruleModal}
-        title={editingRule ? `编辑费率规则 · ${editingRule.name}` : '新增费率估算规则'}
+        title={editingRule ? `编辑费率 · ${editingRule.name}` : '新增费率'}
         onClose={() => setRuleModal(false)}
         widthClass="max-w-md"
       >
@@ -433,7 +432,7 @@ export function SettingsPage() {
       {/* Create / Edit User Modal */}
       <Modal
         open={userModal}
-        title={editingUser ? `编辑成员账号 · @${editingUser.username}` : '新建成员账号'}
+        title={editingUser ? `编辑账号 · @${editingUser.username}` : '新增账号'}
         onClose={() => setUserModal(false)}
         widthClass="max-w-md"
       >

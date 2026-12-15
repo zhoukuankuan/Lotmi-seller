@@ -49,9 +49,9 @@ export function AuthPage() {
             L
           </div>
           <div>
-            <h1 className="text-base font-semibold tracking-tight text-[#18181B]">Lotmi 财税工作台</h1>
+            <h1 className="text-base font-semibold tracking-tight text-[#18181B]">Lotmi 控制台</h1>
             <p className="text-xs text-[#8C877E]">
-              {needsSetup ? '首次启动：创建初始管理员账号' : '登录多店铺经营与利润控制台'}
+              {needsSetup ? '创建初始管理员账号' : '请登录'}
             </p>
           </div>
         </div>

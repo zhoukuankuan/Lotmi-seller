@@ -1,14 +1,14 @@
 import json
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.decimal_utils import q_money
 from app.core.time_utils import utcnow
 from app.modules.costs.service import find_effective_cost
-from app.modules.fee_rules.models import FeeType
+from app.modules.fee_rules.models import FeeCalcMode, FeeType
 from app.modules.fee_rules.service import ensure_default_fee_rules, evaluate_fee_rule, match_fee_rule
 from app.modules.rates.models import RatePurpose
 from app.modules.rates.service import find_effective_rate
@@ -25,15 +25,127 @@ from .models import (
 CANCELLED_STATUSES = {"cancelled", "canceled", "returned", "client_arbitration", "arbitration"}
 DELIVERED_STATUSES = {"delivered"}
 IN_TRANSIT_STATUSES = {"delivering", "driver_pickup", "sent_by_seller", "in_transit", "awaiting_deliver"}
+ALLOC_STEP = Decimal("0.0001")
+
+
+def _split_amount(amount: Decimal, weights: list[Decimal]) -> list[Decimal]:
+    """Deterministically split amount across weights with exact remainder on the last entry."""
+    if not weights:
+        return []
+    if len(weights) == 1:
+        return [amount]
+    total = sum(weights, Decimal("0"))
+    if total <= 0:
+        weights = [Decimal("1") for _ in weights]
+        total = Decimal(len(weights))
+    parts = [(amount * w / total).quantize(ALLOC_STEP, rounding=ROUND_DOWN) for w in weights[:-1]]
+    return [*parts, amount - sum(parts, Decimal("0"))]
+
+
+def _allocate_order_level_tx(
+    tx: FinanceTransaction,
+    order: Order,
+    siblings: list[Order],
+) -> Decimal | None:
+    """Attribute a 2-part order_number transaction (e.g. Acquiring) to this posting without double-counting."""
+    amt = Decimal(tx.amount_original)
+    if len(siblings) <= 1:
+        return amt
+
+    if tx.item_sku:
+        sku_siblings = [
+            s for s in siblings if any(i.sku == tx.item_sku and i.quantity > 0 for i in s.items)
+        ]
+        if len(sku_siblings) == 1:
+            return amt if sku_siblings[0].id == order.id else None
+        if len(sku_siblings) > 1:
+            if tx.item_quantity is not None:
+                exact = [
+                    s
+                    for s in sku_siblings
+                    if sum(i.quantity for i in s.items if i.sku == tx.item_sku) == tx.item_quantity
+                ]
+                if len(exact) == 1:
+                    return amt if exact[0].id == order.id else None
+            weights = [
+                sum(
+                    (Decimal(i.line_total_original or Decimal("0")) for i in s.items if i.sku == tx.item_sku),
+                    Decimal("0"),
+                )
+                for s in sku_siblings
+            ]
+            if sum(weights, Decimal("0")) <= 0:
+                weights = [
+                    Decimal(sum(i.quantity for i in s.items if i.sku == tx.item_sku))
+                    for s in sku_siblings
+                ]
+            parts = _split_amount(amt, weights)
+            for sib, part in zip(sku_siblings, parts, strict=False):
+                if sib.id == order.id:
+                    return part
+            return None
+
+    weights = [Decimal(s.gross_sales_original or Decimal("0")) for s in siblings]
+    parts = _split_amount(amt, weights)
+    for sib, part in zip(siblings, parts, strict=False):
+        if sib.id == order.id:
+            return part
+    return None
+
+
+def _load_order_finance_transactions(
+    db: Session,
+    order: Order,
+) -> list[tuple[FinanceTransaction, Decimal]]:
+    """Load posting-level accruals plus attributed 2-part order_number accruals (such as Acquiring)."""
+    direct_txs = db.scalars(
+        select(FinanceTransaction).where(
+            FinanceTransaction.store_id == order.store_id,
+            FinanceTransaction.posting_number == order.posting_number,
+            FinanceTransaction.is_store_level.is_(False),
+        )
+    ).all()
+    results: list[tuple[FinanceTransaction, Decimal]] = [
+        (tx, Decimal(tx.amount_original)) for tx in direct_txs
+    ]
+
+    if order.order_number and order.order_number != order.posting_number:
+        order_level_txs = db.scalars(
+            select(FinanceTransaction).where(
+                FinanceTransaction.store_id == order.store_id,
+                FinanceTransaction.posting_number == order.order_number,
+                FinanceTransaction.is_store_level.is_(False),
+            )
+        ).all()
+        if order_level_txs:
+            siblings = list(
+                db.scalars(
+                    select(Order)
+                    .options(selectinload(Order.items))
+                    .where(
+                        Order.store_id == order.store_id,
+                        Order.order_number == order.order_number,
+                    )
+                    .order_by(Order.posting_number.asc())
+                ).all()
+            )
+            if not any(s.id == order.id for s in siblings):
+                siblings.append(order)
+                siblings.sort(key=lambda s: s.posting_number)
+            for tx in order_level_txs:
+                alloc = _allocate_order_level_tx(tx, order, siblings)
+                if alloc is not None and alloc != 0:
+                    results.append((tx, alloc))
+    return results
 
 
 def derive_lifecycle_stage(order: Order) -> LifecycleStage:
     st = (order.platform_status or "").lower()
     if st in CANCELLED_STATUSES:
         return LifecycleStage.cancelled_or_returned
-    if order.delivered_at is not None or st in DELIVERED_STATUSES:
+    if order.delivered_at is not None or order.delivered_date is not None or st in DELIVERED_STATUSES:
         return LifecycleStage.fulfilled
-    if order.shipped_at is not None or st in IN_TRANSIT_STATUSES:
+    if order.shipped_at is not None or order.shipped_date is not None or st in IN_TRANSIT_STATUSES:
         return LifecycleStage.in_transit
     return LifecycleStage.pending_shipment
 
@@ -67,25 +179,48 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
     goods_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.GOODS, order_rate_date)
     services_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.SERVICES, order_rate_date)
 
-    gross_orig = Decimal(order.gross_sales_original or Decimal("0"))
-    if order.original_currency.upper() == "RUB" and goods_rate is None:
-        missing_reasons.append("missing_goods_rate")
-    gross_cny = _convert_to_cny(gross_orig, order.original_currency, goods_rate)
+    # Fetch actual order-level finance transactions (both 3-part posting_number and attributed 2-part order_number)
+    tx_entries = _load_order_finance_transactions(db, order)
 
-    # Fetch actual order-level finance transactions
-    txs = db.scalars(
-        select(FinanceTransaction).where(
-            FinanceTransaction.store_id == order.store_id,
-            FinanceTransaction.posting_number == order.posting_number,
-            FinanceTransaction.is_store_level.is_(False),
-        )
-    ).all()
-
-    actual_by_cat: dict[str, list[FinanceTransaction]] = {}
-    for tx in txs:
+    sale_txs: list[tuple[FinanceTransaction, Decimal]] = []
+    actual_by_cat: dict[str, list[tuple[FinanceTransaction, Decimal]]] = {}
+    for tx, alloc_amt in tx_entries:
         if tx.category == "sale":
+            sale_txs.append((tx, alloc_amt))
             continue
-        actual_by_cat.setdefault(tx.category, []).append(tx)
+        actual_by_cat.setdefault(tx.category, []).append((tx, alloc_amt))
+
+    has_actual_sale = any(alloc_amt > 0 for _, alloc_amt in sale_txs)
+    is_returned_after_delivery = (
+        lifecycle == LifecycleStage.fulfilled and any(alloc_amt < 0 for _, alloc_amt in sale_txs)
+    )
+
+    gross_orig = Decimal(order.gross_sales_original or Decimal("0"))
+    if lifecycle == LifecycleStage.cancelled_or_returned:
+        gross_cny: Decimal | None = Decimal("0.00")
+    elif has_actual_sale:
+        acc_sale_cny = Decimal("0")
+        sale_cny_missing = False
+        for stx, s_amt in sale_txs:
+            if s_amt == 0:
+                continue
+            s_curr = stx.currency.upper()
+            if s_curr == "CNY":
+                acc_sale_cny += q_money(s_amt) or Decimal("0")
+            elif s_curr == "RUB":
+                if goods_rate is None or goods_rate <= 0:
+                    sale_cny_missing = True
+                    if "missing_goods_rate" not in missing_reasons:
+                        missing_reasons.append("missing_goods_rate")
+                else:
+                    acc_sale_cny += _convert_to_cny(s_amt, s_curr, goods_rate) or Decimal("0")
+            else:
+                sale_cny_missing = True
+        gross_cny = None if sale_cny_missing else q_money(acc_sale_cny)
+    else:
+        if order.original_currency.upper() == "RUB" and goods_rate is None:
+            missing_reasons.append("missing_goods_rate")
+        gross_cny = _convert_to_cny(gross_orig, order.original_currency, goods_rate)
 
     total_qty = sum(max(1, i.quantity) for i in order.items) or 1
     used_estimate = False
@@ -129,10 +264,10 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
     if lifecycle == LifecycleStage.cancelled_or_returned:
         # Cancelled/returned: only count actual recorded platform fees (e.g. return/cancel logistics)
         for cat, cat_txs in actual_by_cat.items():
-            amt = sum((-Decimal(t.amount_original) for t in cat_txs), Decimal("0"))
+            amt = sum((-alloc_amt for _, alloc_amt in cat_txs), Decimal("0"))
             total_fees_orig += amt
-            for t in cat_txs:
-                t_amt = -Decimal(t.amount_original)
+            for t, alloc_amt in cat_txs:
+                t_amt = -alloc_amt
                 use_goods = cat == "commission"
                 t_date = order_rate_date if cat in {"commission", "acquiring"} else t.accrual_date
                 _add_fee_cny(t_amt, t.currency, use_goods=use_goods, target_date=t_date)
@@ -141,9 +276,48 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                     "category": cat,
                     "label": _fee_label(cat),
                     "amount_original": str(q_money(amt)),
-                    "currency": order.original_currency,
+                    "currency": cat_txs[0][0].currency.upper() if cat_txs else order.original_currency,
                     "source": "actual",
                     "formula": "平台实际财务流水汇总（按实际应计日 SERVICES 汇率）",
+                }
+            )
+    elif has_actual_sale:
+        # Settled order with positive sale accrual: strictly use actual platform finance transactions only
+        # (never overlay rule estimates on top of settled platform accruals).
+        preferred_order = [
+            "commission",
+            "acquiring",
+            "electronic_service",
+            "contract_conclusion",
+            "logistics",
+            "return_or_cancel",
+            "other",
+        ]
+        ordered_cats = [c for c in preferred_order if c in actual_by_cat] + [
+            c for c in actual_by_cat if c not in preferred_order
+        ]
+        for cat in ordered_cats:
+            cat_txs = actual_by_cat[cat]
+            amt = q_money(sum((-alloc_amt for _, alloc_amt in cat_txs), Decimal("0"))) or Decimal("0")
+            total_fees_orig += amt
+            use_goods = cat == "commission"
+            for t, alloc_amt in cat_txs:
+                t_amt = -alloc_amt
+                t_date = order_rate_date if cat in {"commission", "acquiring"} else t.accrual_date
+                _add_fee_cny(t_amt, t.currency, use_goods=use_goods, target_date=t_date)
+            rate_hint = (
+                f"下单日 {order_rate_date} GOODS 汇率"
+                if use_goods
+                else (f"下单日 {order_rate_date} SERVICES 汇率" if cat == "acquiring" else "服务发生日 SERVICES 汇率")
+            )
+            breakdown.append(
+                {
+                    "category": cat,
+                    "label": _fee_label(cat),
+                    "amount_original": str(amt),
+                    "currency": cat_txs[0][0].currency.upper() if cat_txs else order.original_currency,
+                    "source": "actual",
+                    "formula": f"平台实际财务流水（{rate_hint}）",
                 }
             )
     else:
@@ -157,11 +331,11 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
         for cat_key, fee_type in fee_categories:
             if cat_key in actual_by_cat:
                 cat_txs = actual_by_cat[cat_key]
-                amt = q_money(sum((-Decimal(t.amount_original) for t in cat_txs), Decimal("0"))) or Decimal("0")
+                amt = q_money(sum((-alloc_amt for _, alloc_amt in cat_txs), Decimal("0"))) or Decimal("0")
                 total_fees_orig += amt
                 use_goods = cat_key == "commission"
-                for t in cat_txs:
-                    t_amt = -Decimal(t.amount_original)
+                for t, alloc_amt in cat_txs:
+                    t_amt = -alloc_amt
                     t_date = order_rate_date if cat_key in {"commission", "acquiring"} else t.accrual_date
                     _add_fee_cny(t_amt, t.currency, use_goods=use_goods, target_date=t_date)
                 rate_hint = (
@@ -174,7 +348,7 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                         "category": cat_key,
                         "label": _fee_label(cat_key),
                         "amount_original": str(amt),
-                        "currency": order.original_currency,
+                        "currency": cat_txs[0][0].currency.upper() if cat_txs else order.original_currency,
                         "source": "actual",
                         "formula": f"平台实际财务流水（{rate_hint}）",
                     }
@@ -203,12 +377,44 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
             if order_rate_date is not None:
                 rule = match_fee_rule(db, order.store_id, fee_type, order_rate_date)
                 if rule is not None:
-                    est = evaluate_fee_rule(rule, gross_orig, total_qty)
+                    rule_curr = rule.currency.upper()
+                    order_curr = order.original_currency.upper()
+                    if rule_curr == order_curr or rule.calc_mode == FeeCalcMode.fixed_per_unit:
+                        est = evaluate_fee_rule(rule, gross_orig, total_qty)
+                        est_curr = rule_curr
+                    elif rule.calc_mode == FeeCalcMode.percent:
+                        est = evaluate_fee_rule(rule, gross_orig, total_qty)
+                        est_curr = order_curr
+                    else:
+                        gross_in_rule_curr: Decimal | None = None
+                        if order_curr == "CNY" and rule_curr == "RUB" and goods_rate is not None and goods_rate > 0:
+                            gross_in_rule_curr = gross_orig * goods_rate
+                        elif order_curr == "RUB" and rule_curr == "CNY" and goods_rate is not None and goods_rate > 0:
+                            gross_in_rule_curr = gross_orig / goods_rate
+                        if gross_in_rule_curr is None:
+                            used_estimate = True
+                            fees_cny_missing = True
+                            if "missing_goods_rate" not in missing_reasons:
+                                missing_reasons.append("missing_goods_rate")
+                            breakdown.append(
+                                {
+                                    "category": cat_key,
+                                    "label": _fee_label(cat_key),
+                                    "amount_original": None,
+                                    "currency": rule_curr,
+                                    "source": "missing",
+                                    "formula": f"规则「{rule.name}」需下单日 GOODS 汇率换算后按上下限计算",
+                                }
+                            )
+                            continue
+                        est = evaluate_fee_rule(rule, gross_in_rule_curr, total_qty)
+                        est_curr = rule_curr
+
                     used_estimate = True
                     total_fees_orig += est
                     _add_fee_cny(
                         est,
-                        rule.currency,
+                        est_curr,
                         use_goods=(cat_key == "commission"),
                         target_date=order_rate_date,
                     )
@@ -217,7 +423,7 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                             "category": cat_key,
                             "label": _fee_label(cat_key),
                             "amount_original": str(est),
-                            "currency": rule.currency,
+                            "currency": est_curr,
                             "source": "rule_estimate",
                             "formula": f"规则「{rule.name}」({rule.calc_mode.value}: {rule.rate_value})",
                         }
@@ -228,16 +434,16 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
         known = {c for c, _ in fee_categories}
         for cat, cat_txs in actual_by_cat.items():
             if cat not in known:
-                q_amt = q_money(sum((-Decimal(t.amount_original) for t in cat_txs), Decimal("0"))) or Decimal("0")
+                q_amt = q_money(sum((-alloc_amt for _, alloc_amt in cat_txs), Decimal("0"))) or Decimal("0")
                 total_fees_orig += q_amt
-                for t in cat_txs:
-                    _add_fee_cny(-Decimal(t.amount_original), t.currency, use_goods=False, target_date=t.accrual_date)
+                for t, alloc_amt in cat_txs:
+                    _add_fee_cny(-alloc_amt, t.currency, use_goods=False, target_date=t.accrual_date)
                 breakdown.append(
                     {
                         "category": cat,
                         "label": _fee_label(cat),
                         "amount_original": str(q_amt),
-                        "currency": order.original_currency,
+                        "currency": cat_txs[0][0].currency.upper() if cat_txs else order.original_currency,
                         "source": "actual",
                         "formula": "平台实际其他费用流水（服务发生日 SERVICES 汇率）",
                     }
@@ -245,9 +451,9 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
 
     total_fees_orig = q_money(total_fees_orig) or Decimal("0")
     platform_fees_cny = (
-        Decimal("0.00")
-        if total_fees_orig == 0
-        else (None if fees_cny_missing else q_money(total_fees_cny_acc))
+        None
+        if fees_cny_missing
+        else (Decimal("0.00") if total_fees_orig == 0 and total_fees_cny_acc == 0 else q_money(total_fees_cny_acc))
     )
 
     # Purchase cost (always deducted for non-cancelled orders; missing SKU cost => None!)
@@ -307,12 +513,16 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
     else:
         completeness = CompletenessStatus.complete_actual
 
-    snap = order.profit_snapshot
+    snap = order.profit_snapshot or db.scalar(
+        select(OrderProfitSnapshot).where(OrderProfitSnapshot.order_id == order.id)
+    )
     if snap is None:
         snap = OrderProfitSnapshot(order_id=order.id)
         db.add(snap)
+        order.profit_snapshot = snap
 
     snap.lifecycle_stage = lifecycle
+    snap.is_returned_after_delivery = is_returned_after_delivery
     snap.completeness_status = completeness
     snap.gross_sales_original = gross_orig
     snap.gross_sales_cny = gross_cny

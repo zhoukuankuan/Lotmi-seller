@@ -227,8 +227,7 @@ export function CostsPage() {
 
   return (
     <PageLayout
-      title="SKU 采购成本"
-      subtitle="按店铺 + SKU + 生效日期管理采购成本版本 · 首次录入留空生效日自动覆盖最早发货日并重算关联订单"
+      title="货品成本"
       actions={
         <a
           href={storeId ? `/api/costs/export.xlsx?store_id=${encodeURIComponent(storeId)}` : '/api/costs/export.xlsx'}
@@ -253,13 +252,15 @@ export function CostsPage() {
         </div>
         <AntSelect
           showSearch
-          allowClear
           placeholder="全部店铺"
-          value={storeId || undefined}
+          value={storeId}
           onChange={(v) => setStoreId(v || '')}
           style={{ minWidth: 168 }}
           optionFilterProp="label"
-          options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+          options={[
+            { value: '', label: '全部店铺' },
+            ...(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+          ]}
         />
         <label className="flex items-center gap-1.5 px-2 text-xs text-[#57534E] cursor-pointer">
           <input
@@ -276,7 +277,7 @@ export function CostsPage() {
         columns={columns}
         data={catalogQuery.data?.items ?? []}
         loading={catalogQuery.isLoading}
-        emptyText="暂无 SKU 记录，同步订单后将自动出现在此目录。"
+        emptyText="暂无货品成本记录"
         page={catalogQuery.data?.page ?? page}
         pageSize={catalogQuery.data?.page_size ?? 30}
         total={catalogQuery.data?.total ?? 0}
@@ -333,7 +334,7 @@ export function CostsPage() {
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    生效日期（留空自动覆盖最早发货日）
+                    生效日期
                   </label>
                   <Input
                     type="date"

@@ -36,6 +36,7 @@ class StatementResponse(BaseModel):
 class PayoutCreateRequest(BaseModel):
     store_id: str
     payout_date: date
+    settlement_month: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")
     currency: str = Field(default="RUB", min_length=3, max_length=3)
     amount_original: Decimal = Field(gt=0)
     confirmed_cny: Decimal | None = Field(default=None, gt=0)
@@ -45,6 +46,7 @@ class PayoutCreateRequest(BaseModel):
 
 class PayoutConfirmRequest(BaseModel):
     confirmed_cny: Decimal | None = Field(default=None, gt=0)
+    settlement_month: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")
     statement_id: str | None = None
 
 
@@ -53,6 +55,7 @@ class PayoutResponse(BaseModel):
     store_id: str
     store_name: str
     payout_date: date
+    settlement_month: str | None
     currency: str
     amount_original: str
     confirmed_cny: str | None
@@ -91,12 +94,81 @@ class PeriodLockResponse(BaseModel):
     unlocked_at: datetime | None
 
 
+class RealizationDiffPosting(BaseModel):
+    posting_number: str
+    realization_net: str
+    accrual_net: str
+    diff_amount: str
+
+
 class RealizationDiffSummary(BaseModel):
     report_line_count: int
     realization_net_total: str
     accrual_order_net_total: str
     diff_amount: str
     currency: str
+    top_diffs: list[RealizationDiffPosting] = Field(default_factory=list)
+
+
+class AccrualDrilldownItem(BaseModel):
+    group_key: str
+    operation_type: str
+    operation_type_name: str
+    scope: str  # order | store
+    tx_count: int
+    amount_original: str
+
+
+class SettlementChecklistItem(BaseModel):
+    key: str
+    label: str
+    status: str  # ok | warn | pending
+    detail: str
+
+
+class SettlementSyncRequest(BaseModel):
+    store_id: str
+    period_month: str = Field(pattern=r"^\d{4}-\d{2}$")
+
+
+class SettlementSyncResponse(BaseModel):
+    store_id: str
+    period_month: str
+    statements_synced: int
+    payouts_synced: int
+    realization_lines_synced: int
+    warnings: list[str] = Field(default_factory=list)
+
+
+class PayoutImportResponse(BaseModel):
+    store_id: str
+    total_paid_rows: int
+    matched_count: int
+    updated_count: int
+    unmatched_items: list[str] = Field(default_factory=list)
+
+
+class CogsEntryPageResponse(BaseModel):
+    items: list[CogsEntryResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class PlatformAccrualGroupItem(BaseModel):
+    key: str
+    label: str
+    amount_original: str
+
+
+class PlatformAccrualSummary(BaseModel):
+    currency: str = "RUB"
+    sales_and_returns: str
+    positive_sales: str
+    return_deductions: str
+    total_fees: str
+    net_total: str
+    fee_groups: list[PlatformAccrualGroupItem]
 
 
 class MonthlySettlementResponse(BaseModel):
@@ -121,6 +193,9 @@ class MonthlySettlementResponse(BaseModel):
     order_coverage_pct: str
     sales_coverage_pct: str
     pending_cost_sales_cny: str
+    platform_accrual: PlatformAccrualSummary
+    accrual_drilldown: list[AccrualDrilldownItem] = Field(default_factory=list)
     statements: list[StatementResponse]
     realization_diff: RealizationDiffSummary | None
+    checklist: list[SettlementChecklistItem] = Field(default_factory=list)
     cogs_entries: list[CogsEntryResponse]

@@ -66,17 +66,33 @@ class LotmiHttpClient:
         auth: AuthAdapter,
         throttle_key: str,
         timeout: float = 30.0,
+        min_interval: float = MIN_INTERVAL_SECONDS,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.auth = auth
         self.throttle_key = throttle_key
         self.timeout = timeout
+        self.min_interval = min_interval
+        self._client: httpx.AsyncClient | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout,
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     async def _throttle(self) -> None:
         now = monotonic()
         prev = self._last_call_by_key.get(self.throttle_key)
         if prev is not None:
-            wait = MIN_INTERVAL_SECONDS - (now - prev)
+            wait = self.min_interval - (now - prev)
             if wait > 0:
                 await asyncio.sleep(wait)
         self._last_call_by_key[self.throttle_key] = monotonic()
@@ -92,43 +108,43 @@ class LotmiHttpClient:
     ) -> dict:
         url = f"{self.base_url}/{path.lstrip('/')}"
         headers = self.auth.build_headers()
+        client = self._get_client()
 
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
-            last_err: Exception | None = None
-            attempts = MAX_ATTEMPTS if retryable else 1
-            for attempt in range(1, attempts + 1):
-                await self._throttle()
-                try:
-                    resp = await client.request(method, url, headers=headers, json=json_body, params=params)
-                except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                    last_err = exc
-                    if attempt < attempts:
-                        await asyncio.sleep(_parse_retry_after(None, attempt))
-                        continue
-                    raise PlatformApiError(f"平台网络连接失败：{exc}") from exc
-
-                if resp.status_code in RETRYABLE_STATUSES and attempt < attempts:
-                    delay = _parse_retry_after(resp.headers.get("Retry-After"), attempt)
-                    await asyncio.sleep(delay)
+        last_err: Exception | None = None
+        attempts = MAX_ATTEMPTS if retryable else 1
+        for attempt in range(1, attempts + 1):
+            await self._throttle()
+            try:
+                resp = await client.request(method, url, headers=headers, json=json_body, params=params)
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                last_err = exc
+                if attempt < attempts:
+                    await asyncio.sleep(_parse_retry_after(None, attempt))
                     continue
+                raise PlatformApiError(f"平台网络连接失败：{exc}") from exc
 
-                if resp.status_code >= 400:
-                    detail = resp.text[:300]
-                    raise PlatformApiError(
-                        f"平台接口返回 HTTP {resp.status_code}: {detail}",
-                        status_code=resp.status_code,
-                        payload=detail,
-                    )
+            if resp.status_code in RETRYABLE_STATUSES and attempt < attempts:
+                delay = _parse_retry_after(resp.headers.get("Retry-After"), attempt)
+                await asyncio.sleep(delay)
+                continue
 
-                try:
-                    data = resp.json()
-                except Exception as exc:
-                    raise PlatformApiError(f"平台返回了非 JSON 响应：{resp.text[:200]}") from exc
-                if not isinstance(data, dict):
-                    return {"result": data}
-                return data
+            if resp.status_code >= 400:
+                detail = resp.text[:300]
+                raise PlatformApiError(
+                    f"平台接口返回 HTTP {resp.status_code}: {detail}",
+                    status_code=resp.status_code,
+                    payload=detail,
+                )
 
-            raise PlatformApiError(f"平台请求多次重试后仍失败：{last_err}")
+            try:
+                data = resp.json()
+            except Exception as exc:
+                raise PlatformApiError(f"平台返回了非 JSON 响应：{resp.text[:200]}") from exc
+            if not isinstance(data, dict):
+                return {"result": data}
+            return data
+
+        raise PlatformApiError(f"平台请求多次重试后仍失败：{last_err}")
 
     async def post(self, path: str, body: dict | None = None, *, retryable: bool = True) -> dict:
         return await self.request_json("POST", path, json_body=body or {}, retryable=retryable)

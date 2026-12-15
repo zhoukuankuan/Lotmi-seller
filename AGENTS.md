@@ -13,8 +13,8 @@
 
 - `backend/app/core/`：纯基础设施（配置 `LOTMI_*`、SQLAlchemy/SQLite WAL、安全加密、时间与 Decimal 工具、异常处理、统一审计写入 `record_audit`），**严禁包含业务公式**。
 - `backend/app/platform/`：外部平台适配层（Lotmi/Ozon Seller API、Performance API、限流与 429 退避重试、密钥有效期检测 `/v1/roles`、可配置 Base URL、OAuth 扩展点）。
-- `backend/app/modules/<domain>/`：按业务域拆包（`auth` / `stores` / `sync` / `rates` / `costs` / `fee_rules` / `orders` / 后续 `settlement` / `ledger` / `dashboard` / `advertising` / `pricing`）。新增模块按 `docs/开发规范.md` 标准 6 步模板接入。
-- `frontend/src/shared/`：OpenAPI 自动生成类型 (`schema.d.ts`)、`openapi-fetch` 客户端、通用 hooks (`useUrlFilters` 等) 与 Tailwind + shadcn/ui + TanStack Table 自托管基础组件。
+- `backend/app/modules/<domain>/`：按业务域拆包（`auth` / `stores` / `sync` / `rates` / `costs` / `fee_rules` / `orders` / `settlement` / `ledger` / `dashboard` / 后续 `advertising` / `pricing`）。新增模块按 `docs/开发规范.md` 标准 6 步模板接入。
+- `frontend/src/shared/`：OpenAPI 自动生成类型 (`schema.d.ts`)、`openapi-fetch` 客户端、通用 hooks (`useUrlFilters` 等) 与 Tailwind v4 + Ant Design 6 + TanStack Table + `shared/ui/` 自托管基础组件。
 - `frontend/src/modules/<domain>/`：与后端对应的前端业务模块；页面不得重新计算财务金额。
 
 ## 3. 三层数据分离原则
@@ -31,6 +31,10 @@
 - **缺项返回 `null`，绝不伪造 `0`**：缺 SKU 成本、缺汇率或缺费用依据时返回 `null` 并保留 `missing_reasons`，聚合汇总通过「已核算金额 + 覆盖率徽章 + 待补录入口」呈现。
 - **店铺级费用不强摊单笔**：广告、会员等店铺级费用归入财务结算层，不强行摊入单笔订单利润。
 - **月度关账锁 & 防重复扣减**：已关账月份禁止改写历史 COGS/报表快照（需管理员反结账并记审计日志）；资金账本严格区分「站外运营费用」与「采购货款/备用金调拨」，综合净利仅扣减站外运营费用。
+- **跨境业务红线（Ozon/Lotmi）**：
+  - 平台 API 协议细节、履约归类与回款/月报接口机制见 `.agents/rules/ozon-platform-rules.md`（涉及同步、订单、结算或广告/定价接口时必先遵循）。
+  - **实出流水不叠估算**：订单一旦出现正向 `sale` 财务流水，收入与平台费用严格以实际流水为准，禁止叠加规则估算费。
+  - **退货与二次销售 COGS 口径**：因业务存在退件**二次销售**，后续调整退货/取消成本逻辑时须防止同一件商品在退件原单与二次成交单被重复扣减 SKU 采购成本（区分未发货取消、可二次销售退件与确认货损/销毁；未获用户明确指令前暂不改动现有退货/取消计算逻辑）。
 
 ## 5. 数据库、API 契约与 UI 纪律
 

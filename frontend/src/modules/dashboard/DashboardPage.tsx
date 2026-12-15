@@ -46,12 +46,7 @@ export function DashboardPage() {
 
   return (
     <PageLayout
-      title="经营总览与异常待办"
-      subtitle={
-        storeId
-          ? '当前为单店视图（不含未指定店铺的公司公账费用）· 清除店铺筛选可查看公司全局净利'
-          : '三层利润闭环汇总 · 综合经营净利仅扣减站外运营费用（绝不重复扣减采购货款与备用金调拨）'
-      }
+      title="经营总览"
       actions={
         <>
           <DatePicker
@@ -64,13 +59,15 @@ export function DashboardPage() {
           />
           <AntSelect
             showSearch
-            allowClear
-            placeholder="全部店铺汇总"
-            value={storeId || undefined}
+            placeholder="全部店铺"
+            value={storeId}
             onChange={(v) => setStoreId(v || '')}
-            style={{ minWidth: 170 }}
+            style={{ minWidth: 168 }}
             optionFilterProp="label"
-            options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+            options={[
+              { value: '', label: '全部店铺' },
+              ...(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+            ]}
           />
         </>
       }
@@ -79,8 +76,8 @@ export function DashboardPage() {
       <Card className="p-5">
         <div className="grid gap-6 lg:grid-cols-4">
           <div className="lg:border-r lg:border-[#EFECE6] lg:pr-6">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-[#8C877E]">
-              综合经营净利 ({periodMonth})
+            <div className="text-[11px] font-medium text-[#8C877E]">
+              综合净利润 ({periodMonth})
             </div>
             <div
               className={`mt-2 tabular-nums text-[30px] font-semibold tracking-tight leading-none ${
@@ -89,12 +86,12 @@ export function DashboardPage() {
             >
               {formatMoney(ov?.comprehensive_net_profit_cny)}
             </div>
-            <div className="mt-2 text-[11px] text-[#8C877E]">平台结算净利 − 站外运营费用</div>
+            <div className="mt-2 text-[11px] text-[#8C877E]">平台净利 − 日常支出</div>
           </div>
 
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-[#8C877E]">第一层 · 订单经营利润</span>
+              <span className="text-[11px] text-[#8C877E]">订单毛利</span>
               <Badge tone="neutral">覆盖 {ov?.order_coverage_pct ?? '100.0'}%</Badge>
             </div>
             <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight text-[#18181B]">
@@ -107,21 +104,21 @@ export function DashboardPage() {
 
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-[#8C877E]">第二层 · 平台结算净利</span>
-              <Badge tone="neutral">COGS {ov?.settlement_coverage_pct ?? '100.0'}%</Badge>
+              <span className="text-[11px] text-[#8C877E]">平台净利润</span>
+              <Badge tone="neutral">成本 {ov?.settlement_coverage_pct ?? '100.0'}%</Badge>
             </div>
             <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight text-emerald-700">
               {formatMoney(ov?.settlement_profit_cny)}
             </div>
-            <div className="mt-1 text-[11px] text-[#8C877E]">含广告与店铺级费用、按加权实付汇率</div>
+            <div className="mt-1 text-[11px] text-[#8C877E]">已扣广告与平台杂费</div>
           </div>
 
           <div>
-            <div className="text-[11px] text-[#8C877E]">站外运营费用 (资金账本)</div>
+            <div className="text-[11px] text-[#8C877E]">日常支出</div>
             <div className="mt-2 tabular-nums text-2xl font-semibold tracking-tight text-amber-800">
               {formatMoney(ov?.operating_expense_cny)}
             </div>
-            <div className="mt-1 text-[11px] text-[#8C877E]">仅统计 operating_expense，不含货款</div>
+            <div className="mt-1 text-[11px] text-[#8C877E]">站外运营支出</div>
           </div>
         </div>
       </Card>
@@ -131,8 +128,7 @@ export function DashboardPage() {
         {/* Left: Unified Actionable Exceptions Hub */}
         <Card className="lg:col-span-5 overflow-hidden">
           <div className="flex items-center justify-between border-b border-[#EFECE6] bg-[#FAF9F6] px-4 py-3">
-            <span className="text-xs font-semibold text-[#18181B]">统一异常待办中心</span>
-            <span className="text-[11px] text-[#8C877E]">点击直达处理</span>
+            <span className="text-xs font-semibold text-[#18181B]">待办提醒</span>
           </div>
           <div className="divide-y divide-[#EFECE6]">
             {(ov?.exceptions ?? []).map((item) => (
@@ -153,7 +149,7 @@ export function DashboardPage() {
                   <div>
                     <div className="text-xs font-medium text-[#18181B]">{item.title}</div>
                     <div className="mt-0.5 text-[11px] text-[#8C877E]">
-                      {item.count > 0 ? `当前 ${item.count} 项待处理` : '状态健康，无需处理'}
+                      {item.count > 0 ? `${item.count} 项待处理` : '正常'}
                     </div>
                   </div>
                 </div>
@@ -189,15 +185,15 @@ export function DashboardPage() {
         {/* Right: 6-Month Editorial Trend */}
         <Card className="lg:col-span-7 overflow-hidden">
           <div className="flex items-center justify-between border-b border-[#EFECE6] bg-[#FAF9F6] px-4 py-3">
-            <span className="text-xs font-semibold text-[#18181B]">近 6 个月经营趋势 (CNY)</span>
+            <span className="text-xs font-semibold text-[#18181B]">近 6 个月趋势 (CNY)</span>
             <div className="flex items-center gap-3 text-[11px] text-[#8C877E]">
               <span className="flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-[#18181B]" />
-                订单销售额
+                销售额
               </span>
               <span className="flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-emerald-600" />
-                订单净利
+                毛利
               </span>
             </div>
           </div>

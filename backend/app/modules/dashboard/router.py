@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, case, cast, func, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -50,11 +50,11 @@ def get_dashboard_overview(
 ) -> DashboardOverviewResponse:
     start_d, end_d = month_to_date_range(period_month)
 
-    # 1. Layer 1: Order Operating Profit in period_month (by ordered_date)
+    # 1. Layer 1: Order Operating Profit in period_month (aligned with /orders default: delivered_date)
     o_stmt = (
         select(Order)
         .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
-        .where(Order.ordered_date >= start_d, Order.ordered_date <= end_d)
+        .where(Order.delivered_date >= start_d, Order.delivered_date <= end_d)
     )
     if store_id:
         o_stmt = o_stmt.where(Order.store_id == store_id)
@@ -63,26 +63,45 @@ def get_dashboard_overview(
     order_sales = Decimal("0")
     order_profit = Decimal("0")
     accounted_orders = 0
-    missing_cost_orders = 0
-    missing_ship_orders = 0
     for o in orders:
-        if o.shipped_at is None and o.platform_status.lower() not in {"cancelled", "canceled"}:
-            missing_ship_orders += 1
         s = o.profit_snapshot
         if not s:
-            missing_cost_orders += 1
             continue
-        if s.completeness_status != CompletenessStatus.incomplete:
-            accounted_orders += 1
-        else:
-            missing_cost_orders += 1
-        if s.gross_sales_cny is not None:
-            order_sales += Decimal(s.gross_sales_cny)
         if s.net_profit_cny is not None:
+            accounted_orders += 1
             order_profit += Decimal(s.net_profit_cny)
+            if (
+                s.gross_sales_cny is not None
+                and s.lifecycle_stage != LifecycleStage.cancelled_or_returned
+            ):
+                order_sales += Decimal(s.gross_sales_cny)
 
     order_cnt = len(orders)
     order_cov = f"{(accounted_orders / order_cnt * 100):.1f}" if order_cnt > 0 else "100.0"
+
+    # Exception counts scan active/in-month orders (ordered OR delivered in period_month) so pending-cost
+    # in-transit orders are surfaced in the Actionable Exceptions Hub.
+    ex_stmt = (
+        select(Order)
+        .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
+        .where(
+            or_(
+                (Order.ordered_date >= start_d) & (Order.ordered_date <= end_d),
+                (Order.delivered_date >= start_d) & (Order.delivered_date <= end_d),
+            )
+        )
+    )
+    if store_id:
+        ex_stmt = ex_stmt.where(Order.store_id == store_id)
+    ex_orders = db.scalars(ex_stmt).all()
+    missing_cost_orders = 0
+    missing_ship_orders = 0
+    for o in ex_orders:
+        if o.shipped_at is None and o.platform_status.lower() not in {"cancelled", "canceled"}:
+            missing_ship_orders += 1
+        s = o.profit_snapshot
+        if not s or s.completeness_status == CompletenessStatus.incomplete:
+            missing_cost_orders += 1
 
     # 2. Layer 2: Platform Settlement Profit
     settlement = build_monthly_settlement(db, period_month, store_id)
@@ -185,18 +204,30 @@ def get_dashboard_overview(
     trend_start, _ = month_to_date_range(months_list[0])
     _, trend_end = month_to_date_range(months_list[-1])
 
-    order_month_expr = func.substr(cast(Order.ordered_date, String), 1, 7)
+    order_month_expr = func.substr(cast(Order.delivered_date, String), 1, 7)
     o_trend_stmt = (
         select(
             order_month_expr.label("m"),
-            func.coalesce(func.sum(OrderProfitSnapshot.gross_sales_cny), Decimal("0")),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            (OrderProfitSnapshot.net_profit_cny.is_not(None))
+                            & (OrderProfitSnapshot.lifecycle_stage != LifecycleStage.cancelled_or_returned),
+                            OrderProfitSnapshot.gross_sales_cny,
+                        ),
+                        else_=Decimal("0"),
+                    )
+                ),
+                Decimal("0"),
+            ),
             func.coalesce(func.sum(OrderProfitSnapshot.net_profit_cny), Decimal("0")),
         )
         .select_from(Order)
         .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
         .where(
-            Order.ordered_date >= trend_start,
-            Order.ordered_date <= trend_end,
+            Order.delivered_date >= trend_start,
+            Order.delivered_date <= trend_end,
             *([Order.store_id == store_id] if store_id else []),
         )
         .group_by(order_month_expr)
@@ -302,10 +333,10 @@ def get_sku_economics(
             bucket["order_count"] += 1
             bucket["units_sold"] += max(1, item.quantity)
             if snap:
-                if snap.lifecycle_stage == LifecycleStage.fulfilled:
-                    bucket["fulfilled_count"] += 1
-                elif snap.lifecycle_stage == LifecycleStage.cancelled_or_returned:
+                if snap.lifecycle_stage == LifecycleStage.cancelled_or_returned or snap.is_returned_after_delivery:
                     bucket["returned_count"] += 1
+                elif snap.lifecycle_stage == LifecycleStage.fulfilled:
+                    bucket["fulfilled_count"] += 1
                 share = (
                     Decimal(item.line_total_original) / total_line_orig
                     if total_line_orig > 0

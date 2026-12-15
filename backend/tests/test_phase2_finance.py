@@ -9,7 +9,12 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.main import create_app
-from app.modules.orders.models import FinanceTransaction, FulfillmentType, Order, OrderItem
+from app.modules.orders.models import (
+    FinanceTransaction,
+    FulfillmentType,
+    Order,
+    OrderItem,
+)
 from app.modules.orders.profit_engine import compute_order_profit
 
 
@@ -313,3 +318,527 @@ def test_phase2_settlement_cogs_period_lock_ledger_and_dashboard(client_and_db):
         assert d1.is_compressed is True
         assert len(d1.payload_text) < len(big_payload) * 0.3
         assert read_raw_document_text(d1) == big_payload
+
+
+def test_settlement_and_orders_exports(client_and_db):
+    import csv
+    import io
+
+    from openpyxl import load_workbook
+
+    client, SessionMaker = client_and_db
+
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "password": "", "display_name": "管理员"},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "ExportStore", "client_id": "cid-exp", "api_key": "key-exp"},
+    ).json()["id"]
+
+    # Add FX rate (1 CNY = 10 RUB) and SKU-FBP, SKU-RFBS, SKU-FBO costs (leave SKU-NOCOST missing)
+    for purpose in ("GOODS", "SERVICES"):
+        r_res = client.post(
+            "/api/exchange-rates",
+            headers=headers,
+            json={"rate_date": "2026-10-01", "currency": "CNY", "purpose": purpose, "rate_to_rub": "10.0"},
+        )
+        assert r_res.status_code in (200, 201)
+    for sku, cost in (("SKU-FBP", "40.00"), ("SKU-RFBS", "30.00"), ("SKU-FBO", "20.00")):
+        c_res = client.post(
+            "/api/costs/versions",
+            headers=headers,
+            json={
+                "store_id": store_id,
+                "sku": sku,
+                "unit_cost_cny": cost,
+                "effective_from": "2026-10-01",
+            },
+        )
+        assert c_res.status_code in (200, 201)
+
+    with SessionMaker() as db:
+        # FBP order with sale + all fee categories
+        o_fbp = Order(
+            store_id=store_id,
+            posting_number="EXP-FBP-1",
+            order_number="EXP-FBP",
+            fulfillment_type=FulfillmentType.FBP,
+            platform_status="delivered",
+            ordered_date=date(2026, 11, 1),
+            shipped_date=date(2026, 11, 2),
+            delivered_date=date(2026, 11, 5),
+            gross_sales_original=Decimal("1000.00"),
+        )
+        o_fbp.items.append(OrderItem(sku="SKU-FBP", product_name="P1", quantity=1, unit_price_original=Decimal("1000.00"), line_total_original=Decimal("1000.00")))
+        # rFBS order
+        o_rfbs = Order(
+            store_id=store_id,
+            posting_number="EXP-RFBS-1",
+            order_number="EXP-RFBS",
+            fulfillment_type=FulfillmentType.rFBS,
+            platform_status="delivered",
+            ordered_date=date(2026, 11, 1),
+            shipped_date=date(2026, 11, 2),
+            delivered_date=date(2026, 11, 6),
+            gross_sales_original=Decimal("800.00"),
+        )
+        o_rfbs.items.append(OrderItem(sku="SKU-RFBS", product_name="P2", quantity=1, unit_price_original=Decimal("800.00"), line_total_original=Decimal("800.00")))
+        # FBO order missing SKU cost
+        o_fbo_missing = Order(
+            store_id=store_id,
+            posting_number="EXP-FBO-MISS",
+            order_number="EXP-FBO-MISS",
+            fulfillment_type=FulfillmentType.FBO,
+            platform_status="delivered",
+            ordered_date=date(2026, 11, 1),
+            shipped_date=date(2026, 11, 2),
+            delivered_date=date(2026, 11, 7),
+            gross_sales_original=Decimal("500.00"),
+        )
+        o_fbo_missing.items.append(OrderItem(sku="SKU-NOCOST", product_name="P3", quantity=1, unit_price_original=Decimal("500.00"), line_total_original=Decimal("500.00")))
+        # Earlier month order for 售后调整
+        o_prev = Order(
+            store_id=store_id,
+            posting_number="EXP-PREV-1",
+            order_number="EXP-PREV",
+            fulfillment_type=FulfillmentType.rFBS,
+            platform_status="delivered",
+            ordered_date=date(2026, 10, 10),
+            shipped_date=date(2026, 10, 11),
+            delivered_date=date(2026, 10, 20),
+            gross_sales_original=Decimal("600.00"),
+        )
+        o_prev.items.append(OrderItem(sku="SKU-RFBS", product_name="P2", quantity=1, unit_price_original=Decimal("600.00"), line_total_original=Decimal("600.00")))
+        db.add_all([o_fbp, o_rfbs, o_fbo_missing, o_prev])
+        db.flush()
+
+        txs = [
+            # EXP-FBP-1 accruals in 2026-11
+            FinanceTransaction(store_id=store_id, external_id="e1", posting_number="EXP-FBP-1", accrual_date=date(2026, 11, 5), operation_type="OperationAgentDeliveredToCustomer", category="sale", is_store_level=False, currency="RUB", amount_original=Decimal("1000.00")),
+            FinanceTransaction(store_id=store_id, external_id="e2", posting_number="EXP-FBP-1", accrual_date=date(2026, 11, 5), operation_type="type:commission", category="commission", is_store_level=False, currency="RUB", amount_original=Decimal("-150.00")),
+            FinanceTransaction(store_id=store_id, external_id="e3", posting_number="EXP-FBP-1", accrual_date=date(2026, 11, 5), operation_type="Acquiring", category="acquiring", is_store_level=False, currency="RUB", amount_original=Decimal("-20.00")),
+            FinanceTransaction(store_id=store_id, external_id="e4", posting_number="EXP-FBP-1", accrual_date=date(2026, 11, 5), operation_type="RfbsGlobalDelivery", category="logistics", is_store_level=False, currency="RUB", amount_original=Decimal("-100.00")),
+            FinanceTransaction(store_id=store_id, external_id="e5", posting_number="EXP-FBP-1", accrual_date=date(2026, 11, 5), operation_type="RfbsGlobalPlatformConnectionService", category="electronic_service", is_store_level=False, currency="RUB", amount_original=Decimal("-15.00")),
+            FinanceTransaction(store_id=store_id, external_id="e6", posting_number="EXP-FBP-1", accrual_date=date(2026, 11, 5), operation_type="RfbsGlobalIntermediaryService", category="contract_conclusion", is_store_level=False, currency="RUB", amount_original=Decimal("-5.00")),
+            # EXP-RFBS-1 in 2026-11
+            FinanceTransaction(store_id=store_id, external_id="e7", posting_number="EXP-RFBS-1", accrual_date=date(2026, 11, 6), operation_type="OperationAgentDeliveredToCustomer", category="sale", is_store_level=False, currency="RUB", amount_original=Decimal("800.00")),
+            FinanceTransaction(store_id=store_id, external_id="e8", posting_number="EXP-RFBS-1", accrual_date=date(2026, 11, 6), operation_type="type:commission", category="commission", is_store_level=False, currency="RUB", amount_original=Decimal("-100.00")),
+            # EXP-FBO-MISS in 2026-11 (missing cost)
+            FinanceTransaction(store_id=store_id, external_id="e9", posting_number="EXP-FBO-MISS", accrual_date=date(2026, 11, 7), operation_type="OperationAgentDeliveredToCustomer", category="sale", is_store_level=False, currency="RUB", amount_original=Decimal("500.00")),
+            # Pre-sale fee (销售前置费用)
+            FinanceTransaction(store_id=store_id, external_id="e10", posting_number="EXP-PRESALE-1", accrual_date=date(2026, 11, 8), operation_type="Acquiring", category="acquiring", is_store_level=False, currency="RUB", amount_original=Decimal("-12.00")),
+            # Cancel/return flow (取消退回流水)
+            FinanceTransaction(store_id=store_id, external_id="e11", posting_number="EXP-RET-1", accrual_date=date(2026, 11, 9), operation_type="ReturnFlowLogistic", category="return_or_cancel", is_store_level=False, currency="RUB", amount_original=Decimal("-90.00")),
+            # Post-sale adjustment (售后调整): had sale in 2026-10, compensation in 2026-11
+            FinanceTransaction(store_id=store_id, external_id="e12", posting_number="EXP-PREV-1", accrual_date=date(2026, 10, 20), operation_type="OperationAgentDeliveredToCustomer", category="sale", is_store_level=False, currency="RUB", amount_original=Decimal("600.00")),
+            FinanceTransaction(store_id=store_id, external_id="e13", posting_number="EXP-PREV-1", accrual_date=date(2026, 11, 10), operation_type="ItemCompensation", category="other", is_store_level=False, currency="RUB", amount_original=Decimal("50.00")),
+            # Store-level ad fee (must NOT appear in 订单费用明细)
+            FinanceTransaction(store_id=store_id, external_id="e14", posting_number=None, accrual_date=date(2026, 11, 11), operation_type="PayPerClick", category="advertising", is_store_level=True, currency="RUB", amount_original=Decimal("-300.00")),
+        ]
+        db.add_all(txs)
+        db.flush()
+        for o in (o_fbp, o_rfbs, o_fbo_missing, o_prev):
+            compute_order_profit(db, o)
+        db.commit()
+
+    # Sync COGS for 2026-11
+    cogs_res = client.post(
+        "/api/settlement/cogs/sync",
+        headers=headers,
+        json={"store_id": store_id, "period_month": "2026-11"},
+    )
+    assert cogs_res.status_code == 200
+
+    # 1. Verify 5-sheet Settlement Excel export
+    from urllib.parse import unquote
+
+    xlsx_res = client.get(
+        f"/api/settlement/export.xlsx?period_month=2026-11&store_id={store_id}",
+        headers=headers,
+    )
+    assert xlsx_res.status_code == 200
+    assert "Lotmi_月度结算_ExportStore_2026-11.xlsx" in unquote(xlsx_res.headers["content-disposition"])
+    wb = load_workbook(io.BytesIO(xlsx_res.content))
+    assert wb.sheetnames == ["月度结算汇总", "订单费用明细", "应计分类汇总", "应计收支流水", "COGS成本凭证"]
+
+    ws_cogs = wb["COGS成本凭证"]
+    cogs_rows = list(ws_cogs.iter_rows(min_row=2, values_only=True))
+    assert cogs_rows
+    assert all(r[2] in {"销售扣减", "退货冲回", "成本调整"} for r in cogs_rows)
+    assert all(r[6] in {"已锁定", "待补成本"} for r in cogs_rows)
+
+    ws_main = wb["月度结算汇总"]
+    main_rows = list(ws_main.iter_rows(min_row=1, values_only=True))
+    assert main_rows[0] == ("指标", "数值", "币种 / 单位", "说明")
+    assert "2026-11-01 至 2026-11-30" in str(main_rows[1][1])
+    assert isinstance(main_rows[4][1], (int, float))
+
+    ws_sum = wb["应计分类汇总"]
+    sum_headers = list(ws_sum.iter_rows(min_row=1, max_row=1, values_only=True))[0]
+    assert sum_headers == ("大类", "费用 / 收入项目", "笔数", "原币金额", "折算人民币")
+    sum_rows = list(ws_sum.iter_rows(min_row=2, values_only=True))
+    assert sum_rows[-1][0] == "合计（平台净结算）"
+    assert any(r[0] == "销售收入" for r in sum_rows)
+    assert any(r[0] == "平台佣金" for r in sum_rows)
+    assert any(r[1] == "平台销售佣金" for r in sum_rows)
+    assert any(r[0] == "推广和广告" for r in sum_rows)
+
+    ws_tx = wb["应计收支流水"]
+    tx_headers = list(ws_tx.iter_rows(min_row=1, max_row=1, values_only=True))[0]
+    assert tx_headers == ("应计日期", "店铺", "订单号", "所属大类", "应计项目(中文)", "层级", "币种", "原币金额")
+    tx_rows = list(ws_tx.iter_rows(min_row=2, values_only=True))
+    assert len(tx_rows) == sum_rows[-1][2]
+    assert all(r[3] in {"销售收入", "平台佣金", "配送服务", "推广和广告", "合作伙伴服务", "罚款", "其他应计项目"} for r in tx_rows)
+    assert all(r[4] != "type:commission" for r in tx_rows)
+    assert all(r[5] in {"订单级", "店铺级"} for r in tx_rows)
+
+    ws = wb["订单费用明细"]
+    rows_by_pnum = {}
+    for r in ws.iter_rows(min_row=2, values_only=True):
+        rows_by_pnum[r[0]] = r
+
+    # 6 order-level postings, store-level ad NOT included
+    assert len(rows_by_pnum) == 6
+    fbp_row = rows_by_pnum["EXP-FBP-1"]
+    assert fbp_row[1] == "销售已入账"
+    assert fbp_row[3] == "FBP"
+    assert fbp_row[4] == 1000.0   # 销售额
+    assert fbp_row[5] == -150.0   # 佣金
+    assert fbp_row[6] == -20.0    # 收单
+    assert fbp_row[7] == -100.0   # 物流
+    assert fbp_row[8] == -20.0    # 电子服务(-15) + 合同订立(-5)
+    assert fbp_row[10] == -290.0  # 费用合计
+    assert fbp_row[11] == 710.0   # 订单净额 RUB
+    assert fbp_row[12] == 71.0    # 订单净额 CNY (10.0 rate)
+    assert fbp_row[13] == 40.0    # FBP 采购成本 CNY
+    assert fbp_row[14] == 31.0    # 直接利润 CNY
+
+    assert rows_by_pnum["EXP-RFBS-1"][13] == 30.0  # rFBS COGS included
+    # Missing cost must be blank (None), never 0
+    fbo_miss_row = rows_by_pnum["EXP-FBO-MISS"]
+    assert fbo_miss_row[3] == "FBO"
+    assert fbo_miss_row[13] is None
+    assert fbo_miss_row[14] is None
+    assert "缺SKU成本" in fbo_miss_row[15]
+
+    assert rows_by_pnum["EXP-PRESALE-1"][1] == "销售前置费用"
+    assert rows_by_pnum["EXP-PRESALE-1"][13] is None
+    assert rows_by_pnum["EXP-PRESALE-1"][14] == -1.2
+
+    assert rows_by_pnum["EXP-RET-1"][1] == "取消退回流水"
+    assert rows_by_pnum["EXP-PREV-1"][1] == "售后调整"
+    assert rows_by_pnum["EXP-PREV-1"][14] == 5.0
+
+    # 2. Verify Orders CSV export has fee breakdown, FX rates, and SKU details
+    csv_res = client.get(
+        f"/api/orders/export.csv?store_id={store_id}&date_axis=delivered&date_from=2026-11-01&date_to=2026-11-30",
+        headers=headers,
+    )
+    assert csv_res.status_code == 200
+    reader = csv.DictReader(io.StringIO(csv_res.content.decode("utf-8-sig")))
+    csv_rows = {r["订单号"]: r for r in reader}
+    assert "EXP-FBP-1" in csv_rows
+    r_fbp = csv_rows["EXP-FBP-1"]
+    assert r_fbp["SKU明细"] == "SKU-FBP x1"
+    assert r_fbp["生命周期"] == "已签收"
+    assert r_fbp["汇率(1CNY=RUB)"] == "10"
+    assert "数据完整度" not in r_fbp
+    assert "SERVICES汇率(1CNY=RUB)" not in r_fbp
+    assert r_fbp["平台费用合计(原币)"] == "290.00"
+    assert r_fbp["销售佣金(原币)"] == "150.00"
+    assert r_fbp["收单业务(原币)"] == "20.00"
+    assert r_fbp["物流配送(原币)"] == "100.00"
+    assert r_fbp["电子服务(原币)"] == "15.00"
+    assert r_fbp["合同订立(原币)"] == "5.00"
+    assert r_fbp["取消/退货(原币)"] == "0.00"
+    assert r_fbp["其他费用(原币)"] == "0.00"
+    assert r_fbp["平台费用(CNY)"] == "29.00"
+    assert r_fbp["订单毛利(CNY)"] == "31.00"
+
+    # 3. Verify Orders Excel (.xlsx) export styling & gross profit columns
+    orders_xlsx_res = client.get(
+        f"/api/orders/export.xlsx?store_id={store_id}&date_axis=delivered&date_from=2026-11-01&date_to=2026-11-30",
+        headers=headers,
+    )
+    assert orders_xlsx_res.status_code == 200
+    assert "Lotmi_订单毛利_ExportStore_签收日_2026-11-01_至_2026-11-30_全部订单.xlsx" in unquote(
+        orders_xlsx_res.headers["content-disposition"]
+    )
+    orders_wb = load_workbook(io.BytesIO(orders_xlsx_res.content))
+    assert orders_wb.sheetnames == ["订单毛利明细"]
+    ows = orders_wb["订单毛利明细"]
+    assert ows.freeze_panes == "C2"
+    assert ows.auto_filter.ref is not None
+    assert ows.cell(row=1, column=1).fill.start_color.rgb == "000B2A3A"
+    o_headers = [ows.cell(row=1, column=c).value for c in range(1, ows.max_column + 1)]
+    assert "订单毛利(CNY)" in o_headers
+    assert "订单毛利率(%)" in o_headers
+    assert "净利润(CNY)" not in o_headers
+    assert "销售额(原币)" not in o_headers
+    o_rows = {
+        ows.cell(row=r, column=2).value: [ows.cell(row=r, column=c).value for c in range(1, ows.max_column + 1)]
+        for r in range(2, ows.max_row + 1)
+    }
+    assert o_rows["EXP-FBP-1"][o_headers.index("订单毛利(CNY)")] == 31.0
+    assert o_rows["EXP-FBP-1"][o_headers.index("订单毛利率(%)")] == 31.0
+    assert o_rows["EXP-FBO-MISS"][o_headers.index("订单毛利(CNY)")] is None
+
+
+def test_settlement_sync_cross_month_and_cogs_paging(client_and_db, monkeypatch) -> None:
+    client, SessionMaker = client_and_db
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "display_name": "管理员", "password": ""},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    store_res = client.post(
+        "/api/stores",
+        json={"name": "SettleSyncStore", "client_id": "cs-sync-1", "api_key": "k-sync"},
+        headers=headers,
+    )
+    assert store_res.status_code == 201
+    store_id = store_res.json()["id"]
+
+    # Seed SKU cost + November accrual transaction + cross-month December payout
+    cost_res = client.post(
+        "/api/costs/versions",
+        json={
+            "store_id": store_id,
+            "sku": "SKU-SYNC-1",
+            "effective_from": "2026-10-01",
+            "unit_cost_cny": "30.00",
+        },
+        headers=headers,
+    )
+    assert cost_res.status_code in (200, 201)
+    with SessionMaker() as db:
+        o_sync = Order(
+            store_id=store_id,
+            posting_number="SYNC-POST-1",
+            fulfillment_type=FulfillmentType.rFBS,
+            platform_status="delivered",
+            market_country="RU",
+            original_currency="RUB",
+            contract_currency="CNY",
+            ordered_at=datetime(2026, 11, 20, 10, 0, tzinfo=UTC),
+            shipped_at=datetime(2026, 11, 21, 10, 0, tzinfo=UTC),
+            delivered_at=datetime(2026, 11, 25, 10, 0, tzinfo=UTC),
+            ordered_date=date(2026, 11, 20),
+            shipped_date=date(2026, 11, 21),
+            delivered_date=date(2026, 11, 25),
+            gross_sales_original=Decimal("1000.00"),
+        )
+        o_sync.items.append(
+            OrderItem(
+                sku="SKU-SYNC-1",
+                product_name="同步测试品",
+                quantity=1,
+                unit_price_original=Decimal("1000.00"),
+                line_total_original=Decimal("1000.00"),
+            )
+        )
+        db.add(o_sync)
+        db.flush()
+        db.add_all([
+            FinanceTransaction(
+                store_id=store_id,
+                external_id="sync-tx-sale",
+                accrual_date=date(2026, 11, 25),
+                posting_number="SYNC-POST-1",
+                operation_type="OperationAgentDeliveredToCustomer",
+                operation_name="销售收入",
+                category="sale",
+                is_store_level=False,
+                currency="RUB",
+                amount_original=Decimal("1000.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id,
+                external_id="sync-tx-comm",
+                accrual_date=date(2026, 11, 25),
+                posting_number="SYNC-POST-1",
+                operation_type="type:commission",
+                operation_name="平台佣金",
+                category="commission",
+                is_store_level=False,
+                currency="RUB",
+                amount_original=Decimal("-150.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id,
+                external_id="sync-tx-logi",
+                accrual_date=date(2026, 11, 25),
+                posting_number="SYNC-POST-1",
+                operation_type="Logistic",
+                operation_name="物流配送",
+                category="logistics",
+                is_store_level=False,
+                currency="RUB",
+                amount_original=Decimal("-100.00"),
+            ),
+            FinanceTransaction(
+                store_id=store_id,
+                external_id="sync-tx-ads",
+                accrual_date=date(2026, 11, 28),
+                posting_number=None,
+                operation_type="PayPerClick",
+                operation_name="点击付费推广",
+                category="advertising",
+                is_store_level=True,
+                currency="RUB",
+                amount_original=Decimal("-50.00"),
+            ),
+        ])
+        db.commit()
+
+    cogs_sync = client.post(
+        "/api/settlement/cogs/sync",
+        json={"store_id": store_id, "period_month": "2026-11"},
+        headers=headers,
+    )
+    assert cogs_sync.status_code == 200
+
+    # Mock LotmiSellerApi platform calls
+    from app.platform.seller_api import LotmiSellerApi
+
+    async def fake_cf(self, start, end):
+        return {
+            "cash_flows": [
+                {
+                    "period": {"begin": "2026-11-01T00:00:00Z", "end": "2026-11-30T23:59:59Z"},
+                    "currency_code": "RUB",
+                    "begin_balance_amount": "100.00",
+                    "orders_amount": "1000.00",
+                    "commission_amount": "-150.00",
+                    "services_amount": "-50.00",
+                    "money_transfer": "-800.00",
+                    "end_balance_amount": "100.00",
+                }
+            ],
+            "details": [],
+        }
+
+    async def fake_payout(self, start, end):
+        return date(2026, 11, 29), Decimal("800.00"), {"total": {"payments": -800}}
+
+    async def fake_realization(self, year, month, contract_currency="RUB"):
+        return {
+            "currency": "RUB",
+            "rows": [
+                {
+                    "report_number": "RL-2026-11",
+                    "posting_number": "SYNC-POST-1",
+                    "sold_qty": 1,
+                    "returned_qty": 0,
+                    "seller_price": Decimal("1000.00"),
+                    "net_accrual": Decimal("860.00"),
+                }
+            ],
+        }
+
+    monkeypatch.setattr(LotmiSellerApi, "list_cash_flow_statements", fake_cf)
+    monkeypatch.setattr(LotmiSellerApi, "find_payout_in_window", fake_payout)
+    monkeypatch.setattr(LotmiSellerApi, "fetch_realization_report", fake_realization)
+
+    sync_res = client.post(
+        "/api/settlement/sync",
+        json={"store_id": store_id, "period_month": "2026-11"},
+        headers=headers,
+    )
+    assert sync_res.status_code == 200
+    assert sync_res.json()["statements_synced"] == 1
+    assert sync_res.json()["payouts_synced"] == 1
+    assert sync_res.json()["realization_lines_synced"] == 1
+
+    # Confirm CNY on synced payout and also create a Dec 3 payout reassigned to 2026-11
+    payouts = client.get(f"/api/settlement/payouts?store_id={store_id}&period_month=2026-11", headers=headers).json()
+    assert len(payouts) == 1
+    p_id = payouts[0]["id"]
+    assert client.patch(f"/api/settlement/payouts/{p_id}", json={"confirmed_cny": "80.00"}, headers=headers).status_code == 200
+
+    # Re-run sync -> must preserve confirmed_cny="80.00"
+    assert client.post("/api/settlement/sync", json={"store_id": store_id, "period_month": "2026-11"}, headers=headers).status_code == 200
+    payouts_after = client.get(f"/api/settlement/payouts?store_id={store_id}&period_month=2026-11", headers=headers).json()
+    assert payouts_after[0]["confirmed_cny"] == "80.00"
+
+    # Cross-month payout (Dec 3 -> reassigned to 2026-11)
+    dec_payout = client.post(
+        "/api/settlement/payouts",
+        json={
+            "store_id": store_id,
+            "payout_date": "2026-12-03",
+            "settlement_month": "2026-11",
+            "currency": "RUB",
+            "amount_original": "200.00",
+            "confirmed_cny": "20.00",
+        },
+        headers=headers,
+    )
+    assert dec_payout.status_code == 201
+
+    monthly = client.get(f"/api/settlement/monthly?store_id={store_id}&period_month=2026-11", headers=headers).json()
+    # Weighted rate: (800 + 200) / (80 + 20) = 10
+    assert monthly["fx_rate_used"] == "10"
+    assert monthly["fx_rate_source"] == "weighted_payout"
+    assert monthly["confirmed_payout_cny"] == "100.00"
+    assert monthly["realization_diff"]["accrual_order_net_total"] == "850.00"
+    assert monthly["realization_diff"]["diff_amount"] == "10.00"
+    assert len(monthly["realization_diff"]["top_diffs"]) == 1
+    assert len(monthly["accrual_drilldown"]) == 3
+    assert len(monthly["checklist"]) == 5
+    checklist_map = {item["key"]: item["status"] for item in monthly["checklist"]}
+    assert checklist_map["cash_flow"] == "ok"
+    assert checklist_map["realization"] == "ok"
+
+    # COGS paged + filtered endpoint
+    cogs_page = client.get(
+        f"/api/settlement/cogs?store_id={store_id}&period_month=2026-11&search=SYNC-POST-1&status=locked&page=1&page_size=10",
+        headers=headers,
+    )
+    assert cogs_page.status_code == 200
+    assert cogs_page.json()["total"] == 1
+    assert cogs_page.json()["items"][0]["sku"] == "SKU-SYNC-1"
+
+    # Import Ozon Payments XLSX matching 2026-11-29 payout (update confirmed_cny from 80.00 -> 113.28)
+    import io as _io
+
+    from openpyxl import Workbook as _Wb
+
+    wb = _Wb()
+    ws = wb.active
+    ws.title = "Payments"
+    ws.append(["Period: 01.11.2026-30.11.2026"])
+    ws.append(["Payment type", "Amount, CNY", "Payment status", "Planned payment date", "Date of payment transfer", "Additional"])
+    ws.append(["Other payments", "113.28 ¥", "Paid", "30.11.2026", "29.11.2026", "LianLian"])
+    ws.append(["Other payments", "99.00 ¥", "Paid", "05.12.2026", "05.12.2026", "LianLian"])
+    buf = _io.BytesIO()
+    wb.save(buf)
+
+    async def fake_balance_single(self, start, end):
+        if start == date(2026, 12, 5):
+            return {"total": {"payments": [{"currency_code": "RUB", "value": -990.0}]}}
+        return {"total": {"payments": [{"currency_code": "RUB", "value": 0}]}}
+
+    monkeypatch.setattr(LotmiSellerApi, "get_finance_balance", fake_balance_single)
+
+    imp = client.post(
+        "/api/settlement/payouts/import-xlsx",
+        data={"store_id": store_id},
+        files={"file": ("payments.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        headers=headers,
+    )
+    assert imp.status_code == 200
+    assert imp.json()["matched_count"] == 2
+    assert len(imp.json()["unmatched_items"]) == 0
+    payouts_imported = client.get(f"/api/settlement/payouts?store_id={store_id}&period_month=2026-11", headers=headers).json()
+    matched_p = next(p for p in payouts_imported if p["payout_date"] == "2026-11-29")
+    assert matched_p["confirmed_cny"] == "113.28"
+    dec_reassigned = next(p for p in payouts_imported if p["payout_date"] == "2026-12-05")
+    assert dec_reassigned["confirmed_cny"] == "99.00"
+    assert dec_reassigned["settlement_month"] == "2026-11"
+    assert dec_reassigned["amount_original"] == "990.00"

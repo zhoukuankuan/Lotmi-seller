@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -15,6 +15,7 @@ class FulfillmentType(str, enum.Enum):
     FBO = "FBO"
     FBS = "FBS"
     rFBS = "rFBS"
+    FBP = "FBP"
 
 
 class LifecycleStage(str, enum.Enum):
@@ -37,6 +38,7 @@ class Order(Base):
         Index("ix_orders_store_ordered_date", "store_id", "ordered_date"),
         Index("ix_orders_store_shipped_date", "store_id", "shipped_date"),
         Index("ix_orders_store_delivered_date", "store_id", "delivered_date"),
+        Index("ix_orders_store_order_number", "store_id", "order_number"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -112,6 +114,8 @@ class FinanceTransaction(Base):
     is_store_level: Mapped[bool] = mapped_column(default=False, nullable=False)
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="RUB")
     amount_original: Mapped[Decimal] = mapped_column(MoneyNumeric, nullable=False)
+    item_sku: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    item_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     raw_payload_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
@@ -124,6 +128,9 @@ class OrderProfitSnapshot(Base):
         String(36), ForeignKey("orders.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
     )
     lifecycle_stage: Mapped[LifecycleStage] = mapped_column(Enum(LifecycleStage), nullable=False, index=True)
+    is_returned_after_delivery: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0", index=True
+    )
     completeness_status: Mapped[CompletenessStatus] = mapped_column(
         Enum(CompletenessStatus), nullable=False, index=True
     )

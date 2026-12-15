@@ -1,13 +1,14 @@
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.database import get_db
 from app.core.decimal_utils import dec_str, q_money, q_rate
+from app.core.excel_utils import build_download_headers
 from app.core.exceptions import AppError
 from app.core.time_utils import month_to_date_range, utcnow
 from app.modules.auth.deps import Actor, get_current_actor, require_roles
@@ -16,16 +17,27 @@ from app.modules.stores.models import Store
 
 from .models import AccountingPeriodLock, PayoutRecord, SettlementStatement
 from .schemas import (
+    CogsEntryPageResponse,
     MonthlySettlementResponse,
     PayoutConfirmRequest,
     PayoutCreateRequest,
+    PayoutImportResponse,
     PayoutResponse,
     PeriodLockRequest,
     PeriodLockResponse,
+    SettlementSyncRequest,
+    SettlementSyncResponse,
     StatementCreateRequest,
     StatementResponse,
 )
-from .service import build_monthly_settlement, export_settlement_workbook, sync_cogs_entries_for_month
+from .service import (
+    build_monthly_settlement,
+    export_settlement_workbook,
+    import_ozon_payments_xlsx,
+    list_cogs_entries_paged,
+    sync_cogs_entries_for_month,
+    sync_settlement_from_platform,
+)
 
 router = APIRouter(prefix="/api/settlement", tags=["settlement"])
 
@@ -40,6 +52,7 @@ def _serialize_payout(p: PayoutRecord, store_name: str) -> PayoutResponse:
         store_id=p.store_id,
         store_name=store_name,
         payout_date=p.payout_date,
+        settlement_month=p.settlement_month or p.payout_date.strftime("%Y-%m"),
         currency=p.currency,
         amount_original=dec_str(p.amount_original) or "0.00",
         confirmed_cny=dec_str(p.confirmed_cny) if p.confirmed_cny is not None else None,
@@ -59,6 +72,51 @@ def get_monthly_settlement(
 ) -> MonthlySettlementResponse:
     data = build_monthly_settlement(db, period_month, store_id)
     return MonthlySettlementResponse(**data)
+
+
+@router.post("/sync", response_model=SettlementSyncResponse)
+async def sync_platform_settlement(
+    body: SettlementSyncRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> SettlementSyncResponse:
+    store = db.get(Store, body.store_id)
+    if not store:
+        raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
+    res = await sync_settlement_from_platform(db, store, body.period_month)
+    record_audit(
+        db,
+        actor=actor,
+        action="settlement.platform_sync",
+        resource_type="settlement",
+        resource_id=f"{body.store_id}:{body.period_month}",
+        detail=res,
+    )
+    db.commit()
+    return SettlementSyncResponse(**res)
+
+
+@router.get("/cogs", response_model=CogsEntryPageResponse)
+def list_cogs_vouchers(
+    period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
+    store_id: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=200),
+    _actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> CogsEntryPageResponse:
+    data = list_cogs_entries_paged(
+        db,
+        period_month=period_month,
+        store_id=store_id,
+        search=search,
+        status=status,
+        page=page,
+        page_size=page_size,
+    )
+    return CogsEntryPageResponse(**data)
 
 
 @router.post("/cogs/sync", response_model=dict)
@@ -93,7 +151,16 @@ def list_payouts(
         stmt = stmt.where(PayoutRecord.store_id == store_id)
     if period_month:
         start_d, end_d = month_to_date_range(period_month)
-        stmt = stmt.where(PayoutRecord.payout_date >= start_d, PayoutRecord.payout_date <= end_d)
+        stmt = stmt.where(
+            or_(
+                PayoutRecord.settlement_month == period_month,
+                and_(
+                    PayoutRecord.settlement_month.is_(None),
+                    PayoutRecord.payout_date >= start_d,
+                    PayoutRecord.payout_date <= end_d,
+                ),
+            )
+        )
     rows = db.scalars(stmt.order_by(PayoutRecord.payout_date.desc(), PayoutRecord.created_at.desc())).all()
     return [_serialize_payout(p, store_names.get(p.store_id, p.store_id)) for p in rows]
 
@@ -115,6 +182,7 @@ def create_payout(
     rec = PayoutRecord(
         store_id=body.store_id,
         payout_date=body.payout_date,
+        settlement_month=body.settlement_month or body.payout_date.strftime("%Y-%m"),
         currency=body.currency.upper(),
         amount_original=body.amount_original,
         confirmed_cny=body.confirmed_cny,
@@ -149,6 +217,8 @@ def confirm_payout(
         raise AppError("回款记录不存在", status_code=404, code="PAYOUT_NOT_FOUND")
     if body.confirmed_cny is not None:
         rec.confirmed_cny = body.confirmed_cny
+    if body.settlement_month is not None:
+        rec.settlement_month = body.settlement_month
     if body.statement_id is not None:
         rec.statement_id = body.statement_id or None
     record_audit(
@@ -157,12 +227,40 @@ def confirm_payout(
         action="payout.confirm",
         resource_type="payout",
         resource_id=rec.id,
-        detail={"confirmed_cny": str(rec.confirmed_cny), "statement_id": rec.statement_id},
+        detail={
+            "confirmed_cny": str(rec.confirmed_cny),
+            "settlement_month": rec.settlement_month,
+            "statement_id": rec.statement_id,
+        },
     )
     db.commit()
     db.refresh(rec)
     store = db.get(Store, rec.store_id)
     return _serialize_payout(rec, store.name if store else rec.store_id)
+
+
+@router.post("/payouts/import-xlsx", response_model=PayoutImportResponse)
+async def import_payouts_xlsx(
+    store_id: str = Form(...),
+    file: UploadFile = File(...),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> PayoutImportResponse:
+    store = db.get(Store, store_id)
+    if not store:
+        raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
+    content = await file.read()
+    res = await import_ozon_payments_xlsx(db, store, content, file.filename or "payments.xlsx")
+    record_audit(
+        db,
+        actor=actor,
+        action="payout.import_xlsx",
+        resource_type="settlement",
+        resource_id=store_id,
+        detail=res,
+    )
+    db.commit()
+    return PayoutImportResponse(**res)
 
 
 @router.post("/statements", response_model=StatementResponse, status_code=201)
@@ -324,8 +422,14 @@ def export_settlement_excel(
     db: Session = Depends(get_db),
 ):
     content = export_settlement_workbook(db, period_month, store_id)
+    store_label = "全部店铺"
+    if store_id:
+        store_name = db.scalar(select(Store.name).where(Store.id == store_id))
+        if store_name:
+            store_label = store_name
+    filename_zh = f"Lotmi_月度结算_{store_label}_{period_month}.xlsx"
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename=lotmi_settlement_{period_month}.xlsx"},
+        headers=build_download_headers(filename_zh, f"lotmi_settlement_{period_month}.xlsx"),
     )

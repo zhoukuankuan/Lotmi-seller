@@ -153,21 +153,18 @@ export function SkuEconomicsPage() {
   const rangeVal: [Dayjs, Dayjs] | null = dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null;
 
   return (
-    <PageLayout
-      title="SKU 单位经济看板"
-      subtitle="复用订单利润快照按 SKU 聚合销量、退货率、均单毛利与净利贡献 · 点击 SKU 下钻至订单明细（Phase 3 叠加广告占比）"
-    >
+    <PageLayout title="商品盈利">
       <div className="grid grid-cols-3 gap-3">
         <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">统计 SKU 总数</div>
+          <div className="text-[11px] text-[#8C877E]">商品数</div>
           <div className="mt-1 font-mono-num text-xl font-semibold text-[#18181B]">{econQuery.data?.total_skus ?? 0}</div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">亏损 SKU（标红）</div>
+          <div className="text-[11px] text-[#8C877E]">亏损商品</div>
           <div className="mt-1 font-mono-num text-xl font-semibold text-rose-700">{econQuery.data?.loss_sku_count ?? 0}</div>
         </Card>
         <Card className="px-4 py-3">
-          <div className="text-[11px] text-[#8C877E]">高退货 SKU（≥15%）</div>
+          <div className="text-[11px] text-[#8C877E]">高退货 (≥15%)</div>
           <div className="mt-1 font-mono-num text-xl font-semibold text-amber-700">{econQuery.data?.high_return_sku_count ?? 0}</div>
         </Card>
       </div>
@@ -184,13 +181,15 @@ export function SkuEconomicsPage() {
         </div>
         <AntSelect
           showSearch
-          allowClear
           placeholder="全部店铺"
-          value={storeId || undefined}
+          value={storeId}
           onChange={(v) => setStoreId(v || '')}
           style={{ minWidth: 168 }}
           optionFilterProp="label"
-          options={(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+          options={[
+            { value: '', label: '全部店铺' },
+            ...(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+          ]}
         />
         <RangePicker
           value={rangeVal}
@@ -205,7 +204,7 @@ export function SkuEconomicsPage() {
         columns={columns}
         data={econQuery.data?.items ?? []}
         loading={econQuery.isLoading}
-        emptyText="当前筛选范围内暂无 SKU 销售数据。"
+        emptyText="暂无销售数据"
       />
     </PageLayout>
   );

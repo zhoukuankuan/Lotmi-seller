@@ -77,6 +77,7 @@ class PayoutRecord(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     store_id: Mapped[str] = mapped_column(String(36), ForeignKey("stores.id"), nullable=False, index=True)
     payout_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    settlement_month: Mapped[str | None] = mapped_column(String(7), nullable=True, index=True)
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="RUB")
     amount_original: Mapped[Decimal] = mapped_column(MoneyNumeric, nullable=False)
     confirmed_cny: Mapped[Decimal | None] = mapped_column(MoneyNumeric, nullable=True)

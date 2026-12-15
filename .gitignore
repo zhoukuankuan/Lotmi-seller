@@ -17,6 +17,8 @@ frontend/dist/
 
 # Logs & Backups
 *.log
+*.bak
+*.bak-*
 backups/
 .DS_Store
 Thumbs.db

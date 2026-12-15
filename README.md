@@ -7,10 +7,10 @@
 在项目根目录打开 PowerShell：
 
 ```powershell
-# 本机访问 (http://127.0.0.1:8080)
+# 本机访问 (http://127.0.0.1:8090)
 .\scripts\start-server.ps1
 
-# 局域网共享访问 (http://<本机IP>:8080)
+# 局域网共享访问 (http://<本机IP>:8090)
 .\scripts\start-server.ps1 -Lan
 ```
 

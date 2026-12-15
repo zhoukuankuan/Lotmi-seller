@@ -313,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exchange-rates/sync-cbr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Cbr Rates */
+        post: operations["sync_cbr_rates_api_exchange_rates_sync_cbr_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/costs/catalog": {
         parameters: {
             query?: never;
@@ -454,6 +471,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/orders/export.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Orders Xlsx */
+        get: operations["export_orders_xlsx_api_orders_export_xlsx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/store-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Store Fees Breakdown */
+        get: operations["get_store_fees_breakdown_api_orders_store_fees_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/finance-tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Finance Accrual Tree */
+        get: operations["get_finance_accrual_tree_api_orders_finance_tree_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders/{order_id}": {
         parameters: {
             query?: never;
@@ -497,6 +565,40 @@ export interface paths {
         };
         /** Get Monthly Settlement */
         get: operations["get_monthly_settlement_api_settlement_monthly_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Platform Settlement */
+        post: operations["sync_platform_settlement_api_settlement_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settlement/cogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cogs Vouchers */
+        get: operations["list_cogs_vouchers_api_settlement_cogs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -555,6 +657,23 @@ export interface paths {
         head?: never;
         /** Confirm Payout */
         patch: operations["confirm_payout_api_settlement_payouts__payout_id__patch"];
+        trace?: never;
+    };
+    "/api/settlement/payouts/import-xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Payouts Xlsx */
+        post: operations["import_payouts_xlsx_api_settlement_payouts_import_xlsx_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/settlement/statements": {
@@ -749,6 +868,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccrualDrilldownItem */
+        AccrualDrilldownItem: {
+            /** Group Key */
+            group_key: string;
+            /** Operation Type */
+            operation_type: string;
+            /** Operation Type Name */
+            operation_type_name: string;
+            /** Scope */
+            scope: string;
+            /** Tx Count */
+            tx_count: number;
+            /** Amount Original */
+            amount_original: string;
+        };
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Auth Enabled */
@@ -758,6 +892,16 @@ export interface components {
             /** Authenticated */
             authenticated: boolean;
             user?: components["schemas"]["UserBrief"] | null;
+        };
+        /** Body_import_payouts_xlsx_api_settlement_payouts_import_xlsx_post */
+        Body_import_payouts_xlsx_api_settlement_payouts_import_xlsx_post: {
+            /** Store Id */
+            store_id: string;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
         };
         /** Body_import_rates_api_exchange_rates_import_post */
         Body_import_rates_api_exchange_rates_import_post: {
@@ -785,11 +929,76 @@ export interface components {
              */
             file: string;
         };
+        /** CbrSyncRequest */
+        CbrSyncRequest: {
+            /**
+             * Currency
+             * @default CNY
+             */
+            currency: string;
+            /**
+             * Purpose Mode
+             * @default BOTH
+             */
+            purpose_mode: string;
+            /** Date From */
+            date_from?: string | null;
+            /** Date To */
+            date_to?: string | null;
+            /**
+             * Overwrite Manual
+             * @default false
+             */
+            overwrite_manual: boolean;
+            /**
+             * Recompute Orders
+             * @default true
+             */
+            recompute_orders: boolean;
+        };
+        /** CbrSyncResponse */
+        CbrSyncResponse: {
+            /** Currency */
+            currency: string;
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Fetched Days */
+            fetched_days: number;
+            /** Inserted */
+            inserted: number;
+            /** Updated */
+            updated: number;
+            /** Skipped */
+            skipped: number;
+            /** Purposes */
+            purposes: string[];
+            /** Orders Recomputed */
+            orders_recomputed: number;
+        };
         /**
          * CogsEntryKind
          * @enum {string}
          */
         CogsEntryKind: "sale_recognition" | "return_reversal" | "cost_adjustment";
+        /** CogsEntryPageResponse */
+        CogsEntryPageResponse: {
+            /** Items */
+            items: components["schemas"]["CogsEntryResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
         /** CogsEntryResponse */
         CogsEntryResponse: {
             /** Id */
@@ -960,11 +1169,64 @@ export interface components {
          * @enum {string}
          */
         FeeType: "commission" | "acquiring" | "electronic_service" | "contract_conclusion" | "logistics" | "other";
+        /** FinanceAccrualTreeResponse */
+        FinanceAccrualTreeResponse: {
+            /** Total Count */
+            total_count: number;
+            /** Net Sales Rub */
+            net_sales_rub: string;
+            /** Net Sales Cny */
+            net_sales_cny: string;
+            /** Net Accrual Rub */
+            net_accrual_rub: string;
+            /** Net Accrual Cny */
+            net_accrual_cny: string;
+            /** Nodes */
+            nodes: components["schemas"]["FinanceTreeNode"][];
+            /** Daily */
+            daily: components["schemas"]["StoreFeeDailyItem"][];
+        };
+        /** FinanceTreeNode */
+        FinanceTreeNode: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /**
+             * Transaction Count
+             * @default 0
+             */
+            transaction_count: number;
+            /**
+             * Amount Rub
+             * @default 0.00
+             */
+            amount_rub: string;
+            /**
+             * Amount Cny
+             * @default 0.00
+             */
+            amount_cny: string;
+            /** Share Pct */
+            share_pct?: string | null;
+            /**
+             * Is Store Level
+             * @default false
+             */
+            is_store_level: boolean;
+            /**
+             * Children
+             * @default []
+             */
+            children: components["schemas"]["FinanceTreeNode"][];
+        };
         /**
          * FulfillmentType
          * @enum {string}
          */
-        FulfillmentType: "FBO" | "FBS" | "rFBS";
+        FulfillmentType: "FBO" | "FBS" | "rFBS" | "FBP";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1154,9 +1416,14 @@ export interface components {
             sales_coverage_pct: string;
             /** Pending Cost Sales Cny */
             pending_cost_sales_cny: string;
+            platform_accrual: components["schemas"]["PlatformAccrualSummary"];
+            /** Accrual Drilldown */
+            accrual_drilldown?: components["schemas"]["AccrualDrilldownItem"][];
             /** Statements */
             statements: components["schemas"]["StatementResponse"][];
             realization_diff: components["schemas"]["RealizationDiffSummary"] | null;
+            /** Checklist */
+            checklist?: components["schemas"]["SettlementChecklistItem"][];
             /** Cogs Entries */
             cogs_entries: components["schemas"]["CogsEntryResponse"][];
         };
@@ -1212,6 +1479,11 @@ export interface components {
             /** Delivery Evidence Source */
             delivery_evidence_source: string | null;
             lifecycle_stage: components["schemas"]["LifecycleStage"];
+            /**
+             * Is Returned After Delivery
+             * @default false
+             */
+            is_returned_after_delivery: boolean;
             completeness_status: components["schemas"]["CompletenessStatus"];
             /** Gross Sales Original */
             gross_sales_original: string;
@@ -1278,6 +1550,11 @@ export interface components {
             /** Delivery Evidence Source */
             delivery_evidence_source: string | null;
             lifecycle_stage: components["schemas"]["LifecycleStage"];
+            /**
+             * Is Returned After Delivery
+             * @default false
+             */
+            is_returned_after_delivery: boolean;
             completeness_status: components["schemas"]["CompletenessStatus"];
             /** Gross Sales Original */
             gross_sales_original: string;
@@ -1310,12 +1587,47 @@ export interface components {
             incomplete_count: number;
             /** Gross Sales Cny */
             gross_sales_cny: string;
+            /**
+             * Gross Sales Rub
+             * @default 0.00
+             */
+            gross_sales_rub: string;
             /** Platform Fees Cny */
             platform_fees_cny: string;
+            /**
+             * Platform Fees Rub
+             * @default 0.00
+             */
+            platform_fees_rub: string;
             /** Purchase Cost Cny */
             purchase_cost_cny: string;
             /** Net Profit Cny */
             net_profit_cny: string;
+            /**
+             * Store Level Fees Cny
+             * @default 0.00
+             */
+            store_level_fees_cny: string;
+            /**
+             * Store Level Fees Rub
+             * @default 0.00
+             */
+            store_level_fees_rub: string;
+            /**
+             * Advertising Fees Cny
+             * @default 0.00
+             */
+            advertising_fees_cny: string;
+            /**
+             * Store Service Fees Cny
+             * @default 0.00
+             */
+            store_service_fees_cny: string;
+            /**
+             * Net Profit After Store Fees Cny
+             * @default 0.00
+             */
+            net_profit_after_store_fees_cny: string;
         };
         /** PaginatedResponse[RateResponse] */
         PaginatedResponse_RateResponse_: {
@@ -1365,6 +1677,8 @@ export interface components {
         PayoutConfirmRequest: {
             /** Confirmed Cny */
             confirmed_cny?: number | string | null;
+            /** Settlement Month */
+            settlement_month?: string | null;
             /** Statement Id */
             statement_id?: string | null;
         };
@@ -1377,6 +1691,8 @@ export interface components {
              * Format: date
              */
             payout_date: string;
+            /** Settlement Month */
+            settlement_month?: string | null;
             /**
              * Currency
              * @default RUB
@@ -1391,6 +1707,19 @@ export interface components {
             /** Idempotency Key */
             idempotency_key?: string | null;
         };
+        /** PayoutImportResponse */
+        PayoutImportResponse: {
+            /** Store Id */
+            store_id: string;
+            /** Total Paid Rows */
+            total_paid_rows: number;
+            /** Matched Count */
+            matched_count: number;
+            /** Updated Count */
+            updated_count: number;
+            /** Unmatched Items */
+            unmatched_items?: string[];
+        };
         /** PayoutResponse */
         PayoutResponse: {
             /** Id */
@@ -1404,6 +1733,8 @@ export interface components {
              * Format: date
              */
             payout_date: string;
+            /** Settlement Month */
+            settlement_month: string | null;
             /** Currency */
             currency: string;
             /** Amount Original */
@@ -1445,6 +1776,35 @@ export interface components {
             unlocked_by: string | null;
             /** Unlocked At */
             unlocked_at: string | null;
+        };
+        /** PlatformAccrualGroupItem */
+        PlatformAccrualGroupItem: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Amount Original */
+            amount_original: string;
+        };
+        /** PlatformAccrualSummary */
+        PlatformAccrualSummary: {
+            /**
+             * Currency
+             * @default RUB
+             */
+            currency: string;
+            /** Sales And Returns */
+            sales_and_returns: string;
+            /** Positive Sales */
+            positive_sales: string;
+            /** Return Deductions */
+            return_deductions: string;
+            /** Total Fees */
+            total_fees: string;
+            /** Net Total */
+            net_total: string;
+            /** Fee Groups */
+            fee_groups: components["schemas"]["PlatformAccrualGroupItem"][];
         };
         /** ProfitBreakdownLine */
         ProfitBreakdownLine: {
@@ -1516,6 +1876,17 @@ export interface components {
             /** Rate To Rub */
             rate_to_rub: number | string;
         };
+        /** RealizationDiffPosting */
+        RealizationDiffPosting: {
+            /** Posting Number */
+            posting_number: string;
+            /** Realization Net */
+            realization_net: string;
+            /** Accrual Net */
+            accrual_net: string;
+            /** Diff Amount */
+            diff_amount: string;
+        };
         /** RealizationDiffSummary */
         RealizationDiffSummary: {
             /** Report Line Count */
@@ -1528,6 +1899,41 @@ export interface components {
             diff_amount: string;
             /** Currency */
             currency: string;
+            /** Top Diffs */
+            top_diffs?: components["schemas"]["RealizationDiffPosting"][];
+        };
+        /** SettlementChecklistItem */
+        SettlementChecklistItem: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Status */
+            status: string;
+            /** Detail */
+            detail: string;
+        };
+        /** SettlementSyncRequest */
+        SettlementSyncRequest: {
+            /** Store Id */
+            store_id: string;
+            /** Period Month */
+            period_month: string;
+        };
+        /** SettlementSyncResponse */
+        SettlementSyncResponse: {
+            /** Store Id */
+            store_id: string;
+            /** Period Month */
+            period_month: string;
+            /** Statements Synced */
+            statements_synced: number;
+            /** Payouts Synced */
+            payouts_synced: number;
+            /** Realization Lines Synced */
+            realization_lines_synced: number;
+            /** Warnings */
+            warnings?: string[];
         };
         /** SetupAdminRequest */
         SetupAdminRequest: {
@@ -1801,6 +2207,62 @@ export interface components {
              */
             timezone: string;
         };
+        /** StoreFeeBreakdownItem */
+        StoreFeeBreakdownItem: {
+            /** Category */
+            category: string;
+            /** Operation Type */
+            operation_type: string;
+            /** Operation Name */
+            operation_name: string;
+            /** Label Zh */
+            label_zh: string;
+            /** Transaction Count */
+            transaction_count: number;
+            /** Amount Rub */
+            amount_rub: string;
+            /** Amount Cny */
+            amount_cny: string;
+            /** Share Pct */
+            share_pct: string;
+        };
+        /** StoreFeeBreakdownResponse */
+        StoreFeeBreakdownResponse: {
+            /** Total Count */
+            total_count: number;
+            /** Total Cny */
+            total_cny: string;
+            /** Total Rub */
+            total_rub: string;
+            /** Advertising Fees Cny */
+            advertising_fees_cny: string;
+            /** Store Service Fees Cny */
+            store_service_fees_cny: string;
+            /** Other Store Fees Cny */
+            other_store_fees_cny: string;
+            /** Items */
+            items: components["schemas"]["StoreFeeBreakdownItem"][];
+            /** Daily */
+            daily: components["schemas"]["StoreFeeDailyItem"][];
+        };
+        /** StoreFeeDailyItem */
+        StoreFeeDailyItem: {
+            /**
+             * Accrual Date
+             * Format: date
+             */
+            accrual_date: string;
+            /** Transaction Count */
+            transaction_count: number;
+            /** Advertising Cny */
+            advertising_cny: string;
+            /** Store Service Cny */
+            store_service_cny: string;
+            /** Total Cny */
+            total_cny: string;
+            /** Total Rub */
+            total_rub: string;
+        };
         /** StoreResponse */
         StoreResponse: {
             /** Id */
@@ -1912,6 +2374,15 @@ export interface components {
             transactions_upserted: number;
             /** Orders Recomputed */
             orders_recomputed: number;
+            /** Progress Stage */
+            progress_stage?: string | null;
+            /** Progress Message */
+            progress_message?: string | null;
+            /**
+             * Progress Percent
+             * @default 0
+             */
+            progress_percent: number;
             /** Error Message */
             error_message: string | null;
             /**
@@ -2667,6 +3138,39 @@ export interface operations {
             };
         };
     };
+    sync_cbr_rates_api_exchange_rates_sync_cbr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CbrSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CbrSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sku_catalog_api_costs_catalog_get: {
         parameters: {
             query?: {
@@ -2940,7 +3444,11 @@ export interface operations {
                 date_axis?: string;
                 date_from?: string | null;
                 date_to?: string | null;
+                fulfillment_type?: components["schemas"]["FulfillmentType"] | null;
                 lifecycle_stage?: components["schemas"]["LifecycleStage"] | null;
+                lifecycle_stages?: components["schemas"]["LifecycleStage"][] | null;
+                returned_after_delivery?: boolean | null;
+                unshipped_only?: boolean | null;
                 completeness_status?: components["schemas"]["CompletenessStatus"] | null;
                 market_country?: string | null;
                 q?: string | null;
@@ -2980,7 +3488,11 @@ export interface operations {
                 date_axis?: string;
                 date_from?: string | null;
                 date_to?: string | null;
+                fulfillment_type?: components["schemas"]["FulfillmentType"] | null;
                 lifecycle_stage?: components["schemas"]["LifecycleStage"] | null;
+                lifecycle_stages?: components["schemas"]["LifecycleStage"][] | null;
+                returned_after_delivery?: boolean | null;
+                unshipped_only?: boolean | null;
                 completeness_status?: components["schemas"]["CompletenessStatus"] | null;
                 market_country?: string | null;
                 q?: string | null;
@@ -2998,6 +3510,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_orders_xlsx_api_orders_export_xlsx_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                date_axis?: string;
+                date_from?: string | null;
+                date_to?: string | null;
+                fulfillment_type?: components["schemas"]["FulfillmentType"] | null;
+                lifecycle_stage?: components["schemas"]["LifecycleStage"] | null;
+                lifecycle_stages?: components["schemas"]["LifecycleStage"][] | null;
+                returned_after_delivery?: boolean | null;
+                unshipped_only?: boolean | null;
+                completeness_status?: components["schemas"]["CompletenessStatus"] | null;
+                market_country?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_store_fees_breakdown_api_orders_store_fees_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreFeeBreakdownResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_finance_accrual_tree_api_orders_finance_tree_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceAccrualTreeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3094,6 +3714,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlySettlementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_platform_settlement_api_settlement_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cogs_vouchers_api_settlement_cogs_get: {
+        parameters: {
+            query: {
+                period_month: string;
+                store_id?: string | null;
+                search?: string | null;
+                status?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CogsEntryPageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3229,6 +3918,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_payouts_xlsx_api_settlement_payouts_import_xlsx_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_payouts_xlsx_api_settlement_payouts_import_xlsx_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutImportResponse"];
                 };
             };
             /** @description Validation Error */

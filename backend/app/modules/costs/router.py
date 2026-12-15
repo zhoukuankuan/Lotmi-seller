@@ -248,6 +248,9 @@ def create_sku_cost_version(
         detail={"store_id": ver.store_id, "sku": ver.sku, "unit_cost_cny": str(ver.unit_cost_cny), "recalculated": recalc_count},
     )
     db.commit()
+    from app.modules.settlement.service import sync_cogs_entries_for_unlocked_months
+
+    sync_cogs_entries_for_unlocked_months(db, store_id=ver.store_id)
     db.refresh(ver)
     return SkuCostSaveReceipt(version=_serialize_version(ver), recalculated_orders=recalc_count)
 
@@ -281,5 +284,8 @@ def update_sku_cost_version(
         detail={"sku": ver.sku, "is_active": ver.is_active, "recalculated": recalc_count},
     )
     db.commit()
+    from app.modules.settlement.service import sync_cogs_entries_for_unlocked_months
+
+    sync_cogs_entries_for_unlocked_months(db, store_id=ver.store_id)
     db.refresh(ver)
     return SkuCostSaveReceipt(version=_serialize_version(ver), recalculated_orders=recalc_count)

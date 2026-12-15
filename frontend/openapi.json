@@ -1009,6 +1009,47 @@
         }
       }
     },
+    "/api/exchange-rates/sync-cbr": {
+      "post": {
+        "tags": [
+          "exchange-rates"
+        ],
+        "summary": "Sync Cbr Rates",
+        "operationId": "sync_cbr_rates_api_exchange_rates_sync_cbr_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CbrSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CbrSyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/costs/catalog": {
       "get": {
         "tags": [
@@ -1531,6 +1572,22 @@
             }
           },
           {
+            "name": "fulfillment_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FulfillmentType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fulfillment Type"
+            }
+          },
+          {
             "name": "lifecycle_stage",
             "in": "query",
             "required": false,
@@ -1544,6 +1601,57 @@
                 }
               ],
               "title": "Lifecycle Stage"
+            }
+          },
+          {
+            "name": "lifecycle_stages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LifecycleStage"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Stages"
+            }
+          },
+          {
+            "name": "returned_after_delivery",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Returned After Delivery"
+            }
+          },
+          {
+            "name": "unshipped_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unshipped Only"
             }
           },
           {
@@ -1712,6 +1820,22 @@
             }
           },
           {
+            "name": "fulfillment_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FulfillmentType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fulfillment Type"
+            }
+          },
+          {
             "name": "lifecycle_stage",
             "in": "query",
             "required": false,
@@ -1725,6 +1849,57 @@
                 }
               ],
               "title": "Lifecycle Stage"
+            }
+          },
+          {
+            "name": "lifecycle_stages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LifecycleStage"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Stages"
+            }
+          },
+          {
+            "name": "returned_after_delivery",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Returned After Delivery"
+            }
+          },
+          {
+            "name": "unshipped_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unshipped Only"
             }
           },
           {
@@ -1782,6 +1957,395 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/export.xlsx": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Export Orders Xlsx",
+        "operationId": "export_orders_xlsx_api_orders_export_xlsx_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "date_axis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(ordered|shipped|delivered)$",
+              "default": "ordered",
+              "title": "Date Axis"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "fulfillment_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FulfillmentType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fulfillment Type"
+            }
+          },
+          {
+            "name": "lifecycle_stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LifecycleStage"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Stage"
+            }
+          },
+          {
+            "name": "lifecycle_stages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LifecycleStage"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Stages"
+            }
+          },
+          {
+            "name": "returned_after_delivery",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Returned After Delivery"
+            }
+          },
+          {
+            "name": "unshipped_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unshipped Only"
+            }
+          },
+          {
+            "name": "completeness_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CompletenessStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Completeness Status"
+            }
+          },
+          {
+            "name": "market_country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Market Country"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/store-fees": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get Store Fees Breakdown",
+        "operationId": "get_store_fees_breakdown_api_orders_store_fees_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreFeeBreakdownResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/finance-tree": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get Finance Accrual Tree",
+        "operationId": "get_finance_accrual_tree_api_orders_finance_tree_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceAccrualTreeResponse"
+                }
               }
             }
           },
@@ -1933,6 +2497,161 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MonthlySettlementResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/sync": {
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Sync Platform Settlement",
+        "operationId": "sync_platform_settlement_api_settlement_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettlementSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementSyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/cogs": {
+      "get": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "List Cogs Vouchers",
+        "operationId": "list_cogs_vouchers_api_settlement_cogs_get",
+        "parameters": [
+          {
+            "name": "period_month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "title": "Period Month"
+            }
+          },
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CogsEntryPageResponse"
                 }
               }
             }
@@ -2137,6 +2856,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PayoutResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settlement/payouts/import-xlsx": {
+      "post": {
+        "tags": [
+          "settlement"
+        ],
+        "summary": "Import Payouts Xlsx",
+        "operationId": "import_payouts_xlsx_api_settlement_payouts_import_xlsx_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_payouts_xlsx_api_settlement_payouts_import_xlsx_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutImportResponse"
                 }
               }
             }
@@ -2980,6 +3740,44 @@
   },
   "components": {
     "schemas": {
+      "AccrualDrilldownItem": {
+        "properties": {
+          "group_key": {
+            "type": "string",
+            "title": "Group Key"
+          },
+          "operation_type": {
+            "type": "string",
+            "title": "Operation Type"
+          },
+          "operation_type_name": {
+            "type": "string",
+            "title": "Operation Type Name"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "tx_count": {
+            "type": "integer",
+            "title": "Tx Count"
+          },
+          "amount_original": {
+            "type": "string",
+            "title": "Amount Original"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_key",
+          "operation_type",
+          "operation_type_name",
+          "scope",
+          "tx_count",
+          "amount_original"
+        ],
+        "title": "AccrualDrilldownItem"
+      },
       "AuthStatusResponse": {
         "properties": {
           "auth_enabled": {
@@ -3012,6 +3810,26 @@
           "authenticated"
         ],
         "title": "AuthStatusResponse"
+      },
+      "Body_import_payouts_xlsx_api_settlement_payouts_import_xlsx_post": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "file"
+        ],
+        "title": "Body_import_payouts_xlsx_api_settlement_payouts_import_xlsx_post"
       },
       "Body_import_rates_api_exchange_rates_import_post": {
         "properties": {
@@ -3053,6 +3871,116 @@
         ],
         "title": "Body_upload_delivery_evidence_api_sync_stores__store_id__delivery_evidence_post"
       },
+      "CbrSyncRequest": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "default": "CNY"
+          },
+          "purpose_mode": {
+            "type": "string",
+            "title": "Purpose Mode",
+            "default": "BOTH"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date To"
+          },
+          "overwrite_manual": {
+            "type": "boolean",
+            "title": "Overwrite Manual",
+            "default": false
+          },
+          "recompute_orders": {
+            "type": "boolean",
+            "title": "Recompute Orders",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "CbrSyncRequest"
+      },
+      "CbrSyncResponse": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "fetched_days": {
+            "type": "integer",
+            "title": "Fetched Days"
+          },
+          "inserted": {
+            "type": "integer",
+            "title": "Inserted"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purposes"
+          },
+          "orders_recomputed": {
+            "type": "integer",
+            "title": "Orders Recomputed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "date_from",
+          "date_to",
+          "fetched_days",
+          "inserted",
+          "updated",
+          "skipped",
+          "purposes",
+          "orders_recomputed"
+        ],
+        "title": "CbrSyncResponse"
+      },
       "CogsEntryKind": {
         "type": "string",
         "enum": [
@@ -3061,6 +3989,37 @@
           "cost_adjustment"
         ],
         "title": "CogsEntryKind"
+      },
+      "CogsEntryPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CogsEntryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "CogsEntryPageResponse"
       },
       "CogsEntryResponse": {
         "properties": {
@@ -3662,12 +4621,130 @@
         ],
         "title": "FeeType"
       },
+      "FinanceAccrualTreeResponse": {
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "net_sales_rub": {
+            "type": "string",
+            "title": "Net Sales Rub"
+          },
+          "net_sales_cny": {
+            "type": "string",
+            "title": "Net Sales Cny"
+          },
+          "net_accrual_rub": {
+            "type": "string",
+            "title": "Net Accrual Rub"
+          },
+          "net_accrual_cny": {
+            "type": "string",
+            "title": "Net Accrual Cny"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceTreeNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/StoreFeeDailyItem"
+            },
+            "type": "array",
+            "title": "Daily"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_count",
+          "net_sales_rub",
+          "net_sales_cny",
+          "net_accrual_rub",
+          "net_accrual_cny",
+          "nodes",
+          "daily"
+        ],
+        "title": "FinanceAccrualTreeResponse"
+      },
+      "FinanceTreeNode": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count",
+            "default": 0
+          },
+          "amount_rub": {
+            "type": "string",
+            "title": "Amount Rub",
+            "default": "0.00"
+          },
+          "amount_cny": {
+            "type": "string",
+            "title": "Amount Cny",
+            "default": "0.00"
+          },
+          "share_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Pct"
+          },
+          "is_store_level": {
+            "type": "boolean",
+            "title": "Is Store Level",
+            "default": false
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/FinanceTreeNode"
+            },
+            "type": "array",
+            "title": "Children",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "FinanceTreeNode"
+      },
       "FulfillmentType": {
         "type": "string",
         "enum": [
           "FBO",
           "FBS",
-          "rFBS"
+          "rFBS",
+          "FBP"
         ],
         "title": "FulfillmentType"
       },
@@ -4285,6 +5362,16 @@
             "type": "string",
             "title": "Pending Cost Sales Cny"
           },
+          "platform_accrual": {
+            "$ref": "#/components/schemas/PlatformAccrualSummary"
+          },
+          "accrual_drilldown": {
+            "items": {
+              "$ref": "#/components/schemas/AccrualDrilldownItem"
+            },
+            "type": "array",
+            "title": "Accrual Drilldown"
+          },
           "statements": {
             "items": {
               "$ref": "#/components/schemas/StatementResponse"
@@ -4301,6 +5388,13 @@
                 "type": "null"
               }
             ]
+          },
+          "checklist": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementChecklistItem"
+            },
+            "type": "array",
+            "title": "Checklist"
           },
           "cogs_entries": {
             "items": {
@@ -4333,6 +5427,7 @@
           "order_coverage_pct",
           "sales_coverage_pct",
           "pending_cost_sales_cny",
+          "platform_accrual",
           "statements",
           "realization_diff",
           "cogs_entries"
@@ -4494,6 +5589,11 @@
           },
           "lifecycle_stage": {
             "$ref": "#/components/schemas/LifecycleStage"
+          },
+          "is_returned_after_delivery": {
+            "type": "boolean",
+            "title": "Is Returned After Delivery",
+            "default": false
           },
           "completeness_status": {
             "$ref": "#/components/schemas/CompletenessStatus"
@@ -4774,6 +5874,11 @@
           "lifecycle_stage": {
             "$ref": "#/components/schemas/LifecycleStage"
           },
+          "is_returned_after_delivery": {
+            "type": "boolean",
+            "title": "Is Returned After Delivery",
+            "default": false
+          },
           "completeness_status": {
             "$ref": "#/components/schemas/CompletenessStatus"
           },
@@ -4912,9 +6017,19 @@
             "type": "string",
             "title": "Gross Sales Cny"
           },
+          "gross_sales_rub": {
+            "type": "string",
+            "title": "Gross Sales Rub",
+            "default": "0.00"
+          },
           "platform_fees_cny": {
             "type": "string",
             "title": "Platform Fees Cny"
+          },
+          "platform_fees_rub": {
+            "type": "string",
+            "title": "Platform Fees Rub",
+            "default": "0.00"
           },
           "purchase_cost_cny": {
             "type": "string",
@@ -4923,6 +6038,31 @@
           "net_profit_cny": {
             "type": "string",
             "title": "Net Profit Cny"
+          },
+          "store_level_fees_cny": {
+            "type": "string",
+            "title": "Store Level Fees Cny",
+            "default": "0.00"
+          },
+          "store_level_fees_rub": {
+            "type": "string",
+            "title": "Store Level Fees Rub",
+            "default": "0.00"
+          },
+          "advertising_fees_cny": {
+            "type": "string",
+            "title": "Advertising Fees Cny",
+            "default": "0.00"
+          },
+          "store_service_fees_cny": {
+            "type": "string",
+            "title": "Store Service Fees Cny",
+            "default": "0.00"
+          },
+          "net_profit_after_store_fees_cny": {
+            "type": "string",
+            "title": "Net Profit After Store Fees Cny",
+            "default": "0.00"
           }
         },
         "type": "object",
@@ -5079,6 +6219,18 @@
             ],
             "title": "Confirmed Cny"
           },
+          "settlement_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Month"
+          },
           "statement_id": {
             "anyOf": [
               {
@@ -5104,6 +6256,18 @@
             "type": "string",
             "format": "date",
             "title": "Payout Date"
+          },
+          "settlement_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Month"
           },
           "currency": {
             "type": "string",
@@ -5171,6 +6335,41 @@
         ],
         "title": "PayoutCreateRequest"
       },
+      "PayoutImportResponse": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "total_paid_rows": {
+            "type": "integer",
+            "title": "Total Paid Rows"
+          },
+          "matched_count": {
+            "type": "integer",
+            "title": "Matched Count"
+          },
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          },
+          "unmatched_items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmatched Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "total_paid_rows",
+          "matched_count",
+          "updated_count"
+        ],
+        "title": "PayoutImportResponse"
+      },
       "PayoutResponse": {
         "properties": {
           "id": {
@@ -5189,6 +6388,17 @@
             "type": "string",
             "format": "date",
             "title": "Payout Date"
+          },
+          "settlement_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement Month"
           },
           "currency": {
             "type": "string",
@@ -5247,6 +6457,7 @@
           "store_id",
           "store_name",
           "payout_date",
+          "settlement_month",
           "currency",
           "amount_original",
           "confirmed_cny",
@@ -5348,6 +6559,75 @@
           "unlocked_at"
         ],
         "title": "PeriodLockResponse"
+      },
+      "PlatformAccrualGroupItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "amount_original": {
+            "type": "string",
+            "title": "Amount Original"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "amount_original"
+        ],
+        "title": "PlatformAccrualGroupItem"
+      },
+      "PlatformAccrualSummary": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "RUB"
+          },
+          "sales_and_returns": {
+            "type": "string",
+            "title": "Sales And Returns"
+          },
+          "positive_sales": {
+            "type": "string",
+            "title": "Positive Sales"
+          },
+          "return_deductions": {
+            "type": "string",
+            "title": "Return Deductions"
+          },
+          "total_fees": {
+            "type": "string",
+            "title": "Total Fees"
+          },
+          "net_total": {
+            "type": "string",
+            "title": "Net Total"
+          },
+          "fee_groups": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformAccrualGroupItem"
+            },
+            "type": "array",
+            "title": "Fee Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales_and_returns",
+          "positive_sales",
+          "return_deductions",
+          "total_fees",
+          "net_total",
+          "fee_groups"
+        ],
+        "title": "PlatformAccrualSummary"
       },
       "ProfitBreakdownLine": {
         "properties": {
@@ -5516,6 +6796,34 @@
         ],
         "title": "RateUpsertRequest"
       },
+      "RealizationDiffPosting": {
+        "properties": {
+          "posting_number": {
+            "type": "string",
+            "title": "Posting Number"
+          },
+          "realization_net": {
+            "type": "string",
+            "title": "Realization Net"
+          },
+          "accrual_net": {
+            "type": "string",
+            "title": "Accrual Net"
+          },
+          "diff_amount": {
+            "type": "string",
+            "title": "Diff Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "posting_number",
+          "realization_net",
+          "accrual_net",
+          "diff_amount"
+        ],
+        "title": "RealizationDiffPosting"
+      },
       "RealizationDiffSummary": {
         "properties": {
           "report_line_count": {
@@ -5537,6 +6845,13 @@
           "currency": {
             "type": "string",
             "title": "Currency"
+          },
+          "top_diffs": {
+            "items": {
+              "$ref": "#/components/schemas/RealizationDiffPosting"
+            },
+            "type": "array",
+            "title": "Top Diffs"
           }
         },
         "type": "object",
@@ -5548,6 +6863,93 @@
           "currency"
         ],
         "title": "RealizationDiffSummary"
+      },
+      "SettlementChecklistItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "status",
+          "detail"
+        ],
+        "title": "SettlementChecklistItem"
+      },
+      "SettlementSyncRequest": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "period_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}$",
+            "title": "Period Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "period_month"
+        ],
+        "title": "SettlementSyncRequest"
+      },
+      "SettlementSyncResponse": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "period_month": {
+            "type": "string",
+            "title": "Period Month"
+          },
+          "statements_synced": {
+            "type": "integer",
+            "title": "Statements Synced"
+          },
+          "payouts_synced": {
+            "type": "integer",
+            "title": "Payouts Synced"
+          },
+          "realization_lines_synced": {
+            "type": "integer",
+            "title": "Realization Lines Synced"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "period_month",
+          "statements_synced",
+          "payouts_synced",
+          "realization_lines_synced"
+        ],
+        "title": "SettlementSyncResponse"
       },
       "SetupAdminRequest": {
         "properties": {
@@ -6367,6 +7769,147 @@
         ],
         "title": "StoreCreateRequest"
       },
+      "StoreFeeBreakdownItem": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "operation_type": {
+            "type": "string",
+            "title": "Operation Type"
+          },
+          "operation_name": {
+            "type": "string",
+            "title": "Operation Name"
+          },
+          "label_zh": {
+            "type": "string",
+            "title": "Label Zh"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          },
+          "amount_rub": {
+            "type": "string",
+            "title": "Amount Rub"
+          },
+          "amount_cny": {
+            "type": "string",
+            "title": "Amount Cny"
+          },
+          "share_pct": {
+            "type": "string",
+            "title": "Share Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "operation_type",
+          "operation_name",
+          "label_zh",
+          "transaction_count",
+          "amount_rub",
+          "amount_cny",
+          "share_pct"
+        ],
+        "title": "StoreFeeBreakdownItem"
+      },
+      "StoreFeeBreakdownResponse": {
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "total_cny": {
+            "type": "string",
+            "title": "Total Cny"
+          },
+          "total_rub": {
+            "type": "string",
+            "title": "Total Rub"
+          },
+          "advertising_fees_cny": {
+            "type": "string",
+            "title": "Advertising Fees Cny"
+          },
+          "store_service_fees_cny": {
+            "type": "string",
+            "title": "Store Service Fees Cny"
+          },
+          "other_store_fees_cny": {
+            "type": "string",
+            "title": "Other Store Fees Cny"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StoreFeeBreakdownItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/StoreFeeDailyItem"
+            },
+            "type": "array",
+            "title": "Daily"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_count",
+          "total_cny",
+          "total_rub",
+          "advertising_fees_cny",
+          "store_service_fees_cny",
+          "other_store_fees_cny",
+          "items",
+          "daily"
+        ],
+        "title": "StoreFeeBreakdownResponse"
+      },
+      "StoreFeeDailyItem": {
+        "properties": {
+          "accrual_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Accrual Date"
+          },
+          "transaction_count": {
+            "type": "integer",
+            "title": "Transaction Count"
+          },
+          "advertising_cny": {
+            "type": "string",
+            "title": "Advertising Cny"
+          },
+          "store_service_cny": {
+            "type": "string",
+            "title": "Store Service Cny"
+          },
+          "total_cny": {
+            "type": "string",
+            "title": "Total Cny"
+          },
+          "total_rub": {
+            "type": "string",
+            "title": "Total Rub"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accrual_date",
+          "transaction_count",
+          "advertising_cny",
+          "store_service_cny",
+          "total_cny",
+          "total_rub"
+        ],
+        "title": "StoreFeeDailyItem"
+      },
       "StoreResponse": {
         "properties": {
           "id": {
@@ -6749,6 +8292,33 @@
           "orders_recomputed": {
             "type": "integer",
             "title": "Orders Recomputed"
+          },
+          "progress_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Stage"
+          },
+          "progress_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Message"
+          },
+          "progress_percent": {
+            "type": "integer",
+            "title": "Progress Percent",
+            "default": 0
           },
           "error_message": {
             "anyOf": [

@@ -18,9 +18,9 @@ export function PhasePlaceholderPage({
       </div>
       <div className="mt-3 flex items-center justify-center gap-2">
         <h1 className="text-base font-semibold tracking-tight text-[#18181B]">{title}</h1>
-        <Badge tone="neutral">Phase {phase} 规划模块</Badge>
+        <Badge tone="neutral">待开发</Badge>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-[#57534E]">{description}</p>
+      {phase ? <p className="mt-2 text-xs text-[#8C877E]">{description}</p> : null}
     </Card>
   );
 }

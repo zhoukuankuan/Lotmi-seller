@@ -6,15 +6,17 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.database import get_db
+from app.core.decimal_utils import q_rate
 from app.core.exceptions import AppError
 from app.core.schemas import PaginatedResponse
 from app.modules.auth.deps import Actor, get_current_actor, require_roles
 from app.modules.auth.models import UserRole
-from app.modules.orders.profit_engine import recompute_orders_incremental
+from app.modules.orders.models import Order
+from app.modules.orders.profit_engine import compute_order_profit, recompute_orders_incremental
 
 from .models import ExchangeRate, RatePurpose
-from .schemas import RateImportResponse, RateResponse, RateUpsertRequest
-from .service import parse_rate_file, upsert_rate
+from .schemas import CbrSyncRequest, CbrSyncResponse, RateImportResponse, RateResponse, RateUpsertRequest
+from .service import fetch_cbr_dynamic_rates, parse_rate_file, resolve_default_cbr_range, upsert_rate
 
 router = APIRouter(prefix="/api/exchange-rates", tags=["exchange-rates"])
 
@@ -136,4 +138,114 @@ async def import_rates(
         updated=updated,
         skipped=0,
         purposes=[p.value for p in targets],
+    )
+
+
+@router.post("/sync-cbr", response_model=CbrSyncResponse)
+async def sync_cbr_rates(
+    body: CbrSyncRequest,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    db: Session = Depends(get_db),
+) -> CbrSyncResponse:
+    curr = body.currency.upper()
+    mode = body.purpose_mode.upper()
+    if mode == "BOTH":
+        targets = [RatePurpose.GOODS, RatePurpose.SERVICES]
+    elif mode in {RatePurpose.GOODS.value, RatePurpose.SERVICES.value}:
+        targets = [RatePurpose(mode)]
+    else:
+        raise AppError(
+            f"CBR 同步仅支持 GOODS / SERVICES / BOTH，不支持：{body.purpose_mode}",
+            status_code=422,
+            code="INVALID_PURPOSE",
+        )
+
+    start, end = resolve_default_cbr_range(db, body.date_from, body.date_to)
+    pairs = await fetch_cbr_dynamic_rates(curr, start, end)
+    if not pairs:
+        raise AppError(
+            "所选日期区间内未获取到 CBR 汇率记录（可能均为非交易日）",
+            status_code=422,
+            code="EMPTY_CBR_RATES",
+        )
+
+    existing_map = {
+        (row.rate_date, row.purpose): row
+        for row in db.scalars(
+            select(ExchangeRate).where(
+                ExchangeRate.currency == curr,
+                ExchangeRate.purpose.in_(targets),
+                ExchangeRate.rate_date >= pairs[0][0],
+                ExchangeRate.rate_date <= pairs[-1][0],
+            )
+        ).all()
+    }
+
+    inserted = 0
+    updated = 0
+    skipped = 0
+    for dt, val in pairs:
+        quantized = q_rate(val)
+        if quantized is None:
+            continue
+        for p in targets:
+            existing = existing_map.get((dt, p))
+            if existing:
+                if existing.source != "cbr_auto" and not body.overwrite_manual:
+                    skipped += 1
+                    continue
+                existing.rate_to_rub = quantized
+                existing.source = "cbr_auto"
+                updated += 1
+            else:
+                row = ExchangeRate(
+                    rate_date=dt,
+                    currency=curr,
+                    purpose=p,
+                    rate_to_rub=quantized,
+                    source="cbr_auto",
+                )
+                db.add(row)
+                existing_map[(dt, p)] = row
+                inserted += 1
+
+    record_audit(
+        db,
+        actor=actor,
+        action="rate.sync_cbr",
+        resource_type="exchange_rate",
+        detail={
+            "currency": curr,
+            "date_from": str(start),
+            "date_to": str(end),
+            "fetched_days": len(pairs),
+            "inserted": inserted,
+            "updated": updated,
+            "skipped": skipped,
+        },
+    )
+    db.commit()
+
+    orders_recomputed = 0
+    if body.recompute_orders and (inserted + updated) > 0:
+        ref_col = func.coalesce(Order.delivered_date, Order.shipped_date, Order.ordered_date)
+        affected_ids = list(db.scalars(select(Order.id).where(ref_col >= start)).all())
+        for i in range(0, len(affected_ids), 500):
+            chunk_ids = affected_ids[i : i + 500]
+            orders = db.scalars(select(Order).where(Order.id.in_(chunk_ids))).all()
+            for order in orders:
+                compute_order_profit(db, order)
+            db.commit()
+        orders_recomputed = len(affected_ids)
+
+    return CbrSyncResponse(
+        currency=curr,
+        date_from=start,
+        date_to=end,
+        fetched_days=len(pairs),
+        inserted=inserted,
+        updated=updated,
+        skipped=skipped,
+        purposes=[p.value for p in targets],
+        orders_recomputed=orders_recomputed,
     )
