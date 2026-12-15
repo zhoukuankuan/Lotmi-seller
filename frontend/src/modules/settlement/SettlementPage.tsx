@@ -334,8 +334,8 @@ export function SettlementPage() {
       />
 
       {/* Layer 2: Side-by-Side Accrual P&L (7 cols) & Payouts/FX (5 cols) */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7 min-w-0">
+      <div className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
+        <div className="lg:col-span-7 min-w-0 flex">
           <PlatformAccrualCard
             data={m}
             hasAccrualData={hasAccrualData}
@@ -345,7 +345,7 @@ export function SettlementPage() {
             onSync={() => platformSyncMutation.mutate()}
           />
         </div>
-        <div className="lg:col-span-5 min-w-0">
+        <div className="lg:col-span-5 min-w-0 flex">
           <PayoutsCard
             data={m}
             payouts={payouts}

@@ -28,7 +28,7 @@ export function PlatformAccrualCard({
   const pa = data?.platform_accrual;
 
   return (
-    <Card className="min-w-0 flex flex-col overflow-hidden">
+    <Card className="w-full min-w-0 flex flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-5 py-3">
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-semibold text-foreground">平台账单收支</h2>
@@ -180,7 +180,7 @@ export function PayoutsCard({
   const currency = data?.platform_accrual?.currency ?? 'RUB';
 
   return (
-    <Card className="min-w-0 flex flex-col overflow-hidden">
+    <Card className="w-full min-w-0 flex flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-5 py-3">
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-semibold text-foreground">实际回款与汇率</h2>
@@ -233,11 +233,13 @@ export function PayoutsCard({
         </span>
       </div>
 
-      {/* Payout Rows */}
-      <div className="flex-1 divide-y divide-border/70">
+      <div className="flex-1 divide-y divide-border/70 flex flex-col">
         {payouts.length === 0 ? (
-          <div className="px-5 py-12 text-center text-xs text-muted-foreground">
-            本月暂无回款记录，可点击上方「导入付款表」或「手工录入」。
+          <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
+            <div className="text-[13px] font-medium text-foreground">本月暂无回款记录</div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              当前按暂估汇率折算；到账后可点击上方「导入付款表」或「手工录入」
+            </p>
           </div>
         ) : (
           payouts.map((p) => (
@@ -274,6 +276,18 @@ export function PayoutsCard({
             </div>
           ))
         )}
+      </div>
+
+      {/* Bottom Summary Footer aligned with Left Card */}
+      <div className="mt-auto flex items-center justify-between gap-4 border-t border-border bg-muted/20 px-5 py-3 text-xs">
+        <span className="text-muted-foreground">
+          实到合计{' '}
+          <strong className="ml-1 font-mono-num text-emerald-700">{formatMoney(data?.confirmed_payout_cny)}</strong>
+        </span>
+        <span className="text-muted-foreground">
+          较应结差额{' '}
+          <strong className="ml-1 font-mono-num text-foreground">{formatMoney(data?.fx_payout_diff_cny)}</strong>
+        </span>
       </div>
     </Card>
   );
