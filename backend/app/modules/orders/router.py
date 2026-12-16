@@ -1,20 +1,24 @@
 import csv
 import io
 import json
+import logging
+import threading
 from datetime import date
 from decimal import Decimal
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import Response, StreamingResponse
 from openpyxl import Workbook
 from sqlalchemy import case, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.core.database import get_db
 from app.core.decimal_utils import dec_str, q_money
 from app.core.excel_utils import build_download_headers, style_financial_sheet
 from app.core.exceptions import AppError
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.deps import Actor, get_current_actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
 from app.modules.rates.models import RatePurpose
 from app.modules.rates.service import find_effective_rate
@@ -30,7 +34,7 @@ from .models import (
     OrderItem,
     OrderProfitSnapshot,
 )
-from .profit_engine import compute_order_profit
+from .profit_engine import ProfitComputeCache, compute_order_profit
 from .schemas import (
     FinanceAccrualTreeResponse,
     FinanceTreeNode,
@@ -40,6 +44,7 @@ from .schemas import (
     OrderProfitRowResponse,
     OrderProfitSummary,
     ProfitBreakdownLine,
+    RecomputeStatusResponse,
     StoreFeeBreakdownItem,
     StoreFeeBreakdownResponse,
     StoreFeeDailyItem,
@@ -120,7 +125,7 @@ def _order_by_for_axis(date_axis: str) -> tuple:
 def _apply_order_filters(
     stmt,
     *,
-    store_id: str | None,
+    store_ids: list[str] | None,
     date_axis: str,
     date_from: date | None,
     date_to: date | None,
@@ -133,8 +138,8 @@ def _apply_order_filters(
     market_country: str | None,
     q: str | None,
 ):
-    if store_id:
-        stmt = stmt.where(Order.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(Order.store_id.in_(store_ids))
     if fulfillment_type:
         stmt = stmt.where(Order.fulfillment_type == fulfillment_type)
     date_col = {
@@ -216,13 +221,14 @@ def list_orders(
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> OrderProfitListResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     base_stmt = select(Order).outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
     filtered = _apply_order_filters(
         base_stmt,
-        store_id=store_id,
+        store_ids=store_ids,
         date_axis=date_axis,
         date_from=date_from,
         date_to=date_to,
@@ -318,7 +324,7 @@ def list_orders(
                 Decimal("0"),
             ),
         ).select_from(Order).outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id),
-        store_id=store_id,
+        store_ids=store_ids,
         date_axis=date_axis,
         date_from=date_from,
         date_to=date_to,
@@ -362,8 +368,8 @@ def list_orders(
         FinanceTransaction.currency,
         func.sum(-FinanceTransaction.amount_original).label("fee_orig"),
     ).where(FinanceTransaction.is_store_level.is_(True))
-    if store_id:
-        store_fee_stmt = store_fee_stmt.where(FinanceTransaction.store_id == store_id)
+    if store_ids is not None:
+        store_fee_stmt = store_fee_stmt.where(FinanceTransaction.store_id.in_(store_ids))
     if date_from:
         store_fee_stmt = store_fee_stmt.where(FinanceTransaction.accrual_date >= date_from)
     if date_to:
@@ -588,7 +594,7 @@ def _fmt_rate(val: Decimal | None) -> str:
 def _build_order_export_rows(
     db: Session,
     *,
-    store_id: str | None,
+    store_ids: list[str] | None,
     date_axis: str,
     date_from: date | None,
     date_to: date | None,
@@ -608,7 +614,7 @@ def _build_order_export_rows(
     )
     filtered = _apply_order_filters(
         base_stmt,
-        store_id=store_id,
+        store_ids=store_ids,
         date_axis=date_axis,
         date_from=date_from,
         date_to=date_to,
@@ -640,12 +646,13 @@ def export_orders_csv(
     completeness_status: CompletenessStatus | None = Query(default=None),
     market_country: str | None = Query(default=None),
     q: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ):
+    store_ids = resolve_store_scope(actor, store_id)
     rows, store_names = _build_order_export_rows(
         db,
-        store_id=store_id,
+        store_ids=store_ids,
         date_axis=date_axis,
         date_from=date_from,
         date_to=date_to,
@@ -729,12 +736,13 @@ def export_orders_xlsx(
     completeness_status: CompletenessStatus | None = Query(default=None),
     market_country: str | None = Query(default=None),
     q: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ):
+    store_ids = resolve_store_scope(actor, store_id)
     rows, store_names = _build_order_export_rows(
         db,
-        store_id=store_id,
+        store_ids=store_ids,
         date_axis=date_axis,
         date_from=date_from,
         date_to=date_to,
@@ -825,9 +833,10 @@ def get_store_fees_breakdown(
     store_id: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> StoreFeeBreakdownResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     stmt = select(
         FinanceTransaction.accrual_date,
         FinanceTransaction.category,
@@ -837,8 +846,8 @@ def get_store_fees_breakdown(
         func.count(FinanceTransaction.id).label("cnt"),
         func.sum(-FinanceTransaction.amount_original).label("fee_orig"),
     ).where(FinanceTransaction.is_store_level.is_(True))
-    if store_id:
-        stmt = stmt.where(FinanceTransaction.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(FinanceTransaction.store_id.in_(store_ids))
     if date_from:
         stmt = stmt.where(FinanceTransaction.accrual_date >= date_from)
     if date_to:
@@ -972,9 +981,10 @@ def get_finance_accrual_tree(
     store_id: str | None = Query(default=None),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> FinanceAccrualTreeResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     sign_expr = case((FinanceTransaction.amount_original >= 0, "pos"), else_="neg")
     stmt = select(
         FinanceTransaction.accrual_date,
@@ -987,8 +997,8 @@ def get_finance_accrual_tree(
         func.count(FinanceTransaction.id).label("cnt"),
         func.sum(FinanceTransaction.amount_original).label("amt_orig"),
     )
-    if store_id:
-        stmt = stmt.where(FinanceTransaction.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(FinanceTransaction.store_id.in_(store_ids))
     if date_from:
         stmt = stmt.where(FinanceTransaction.accrual_date >= date_from)
     if date_to:
@@ -1274,22 +1284,35 @@ def get_finance_accrual_tree(
 @router.get("/{order_id}", response_model=OrderProfitDetailResponse)
 def get_order_detail(
     order_id: str,
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> OrderProfitDetailResponse:
     order = db.get(Order, order_id)
     if not order:
         raise AppError("订单不存在", status_code=404, code="ORDER_NOT_FOUND")
+    require_store_access(actor, order.store_id)
     store = db.get(Store, order.store_id)
     return _serialize_order(order, store.name if store else "未知店铺", include_detail=True)
 
 
-@router.post("/recompute", response_model=dict)
-def recompute_all_orders(
-    store_id: str | None = Query(default=None),
-    _actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
-    db: Session = Depends(get_db),
-) -> dict:
+logger = logging.getLogger(__name__)
+_RECOMPUTE_LOCK = threading.Lock()
+_RECOMPUTE_JOBS: dict[str, dict] = {}
+
+
+def _update_recompute_job(job_id: str, **fields: object) -> None:
+    with _RECOMPUTE_LOCK:
+        job = _RECOMPUTE_JOBS.get(job_id)
+        if job is not None:
+            job.update(fields)
+
+
+def _run_recompute_job(
+    job_id: str,
+    bind: Engine | Connection,
+    target_scopes: list[str | None],
+    store_ids: list[str] | None,
+) -> None:
     from app.modules.settlement.service import sync_cogs_entries_for_unlocked_months
     from app.modules.sync.service import (
         backfill_delivered_dates_from_accruals,
@@ -1297,22 +1320,80 @@ def recompute_all_orders(
         repair_cancelled_unshipped_dates,
     )
 
-    cleared_unshipped = repair_cancelled_unshipped_dates(db, store_id=store_id)
-    fbp_fbo_shipped = backfill_fbp_fbo_shipped_dates(db, store_id=store_id)
-    backfilled = backfill_delivered_dates_from_accruals(db, store_id=store_id)
-    stmt = select(Order)
-    if store_id:
-        stmt = stmt.where(Order.store_id == store_id)
-    orders = db.scalars(stmt).all()
-    for order in orders:
-        compute_order_profit(db, order)
-    db.commit()
-    cogs_res = sync_cogs_entries_for_unlocked_months(db, store_id=store_id)
-    return {
-        "recomputed": len(orders),
-        "delivered_date_backfilled": backfilled,
-        "unshipped_cancelled_repaired": cleared_unshipped,
-        "fbp_fbo_shipped_backfilled": fbp_fbo_shipped,
-        "cogs_created": cogs_res["created"],
-        "cogs_updated": cogs_res["updated"],
+    session_factory = sessionmaker(bind=bind, autoflush=False, autocommit=False, expire_on_commit=False)
+    try:
+        with session_factory() as db:
+            for sid in target_scopes:
+                repair_cancelled_unshipped_dates(db, store_id=sid)
+                backfill_fbp_fbo_shipped_dates(db, store_id=sid)
+                backfill_delivered_dates_from_accruals(db, store_id=sid)
+
+            stmt = select(Order).options(selectinload(Order.items), selectinload(Order.profit_snapshot))
+            if store_ids is not None:
+                stmt = stmt.where(Order.store_id.in_(store_ids))
+            orders = list(db.scalars(stmt).all())
+            total = len(orders)
+            _update_recompute_job(job_id, phase="computing", total=total, processed=0, progress_pct=5)
+
+            cache = ProfitComputeCache(db, orders)
+            for idx, order in enumerate(orders, start=1):
+                compute_order_profit(db, order, cache=cache)
+                if idx % 20 == 0 or idx == total:
+                    pct = 5 + int(idx / total * 85) if total > 0 else 90
+                    _update_recompute_job(job_id, processed=idx, progress_pct=pct)
+
+            db.commit()
+            _update_recompute_job(job_id, phase="cogs", progress_pct=92)
+
+            for sid in target_scopes:
+                sync_cogs_entries_for_unlocked_months(db, store_id=sid)
+
+            _update_recompute_job(job_id, status="done", phase="done", processed=total, progress_pct=100)
+    except Exception as exc:
+        logger.exception("Background full order recompute failed")
+        _update_recompute_job(job_id, status="failed", phase="failed", error=str(exc))
+
+
+@router.post("/recompute", response_model=RecomputeStatusResponse)
+def recompute_all_orders(
+    background_tasks: BackgroundTasks,
+    store_id: str | None = Query(default=None),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
+    db: Session = Depends(get_db),
+) -> RecomputeStatusResponse:
+    store_ids = resolve_store_scope(actor, store_id)
+    target_scopes: list[str | None] = [None] if store_ids is None else list(store_ids)
+
+    job_id = str(uuid4())
+    initial = {
+        "job_id": job_id,
+        "status": "running",
+        "phase": "preparing",
+        "total": 0,
+        "processed": 0,
+        "progress_pct": 0,
+        "error": None,
     }
+    with _RECOMPUTE_LOCK:
+        _RECOMPUTE_JOBS[job_id] = initial
+
+    background_tasks.add_task(
+        _run_recompute_job,
+        job_id,
+        db.get_bind(),
+        target_scopes,
+        list(store_ids) if store_ids is not None else None,
+    )
+    return RecomputeStatusResponse(**initial)
+
+
+@router.get("/recompute/{job_id}", response_model=RecomputeStatusResponse)
+def get_recompute_status(
+    job_id: str,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
+) -> RecomputeStatusResponse:
+    with _RECOMPUTE_LOCK:
+        job = _RECOMPUTE_JOBS.get(job_id)
+        if not job:
+            raise AppError("重算任务不存在", status_code=404, code="RECOMPUTE_JOB_NOT_FOUND")
+        return RecomputeStatusResponse(**job)

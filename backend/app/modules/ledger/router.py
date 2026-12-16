@@ -12,7 +12,7 @@ from app.core.audit import record_audit
 from app.core.database import get_db
 from app.core.decimal_utils import dec_str
 from app.core.exceptions import AppError
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.deps import Actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
 from app.modules.stores.models import Store
 
@@ -82,7 +82,7 @@ def _serialize(e: CashLedgerEntry, store_names: dict[str, str]) -> LedgerEntryRe
 def _apply_filters(
     stmt,
     *,
-    store_id: str | None,
+    store_ids: list[str] | None,
     direction: LedgerDirection | None,
     entry_type: LedgerEntryType | None,
     category: str | None,
@@ -90,8 +90,8 @@ def _apply_filters(
     date_to: date | None,
     q: str | None,
 ):
-    if store_id:
-        stmt = stmt.where(CashLedgerEntry.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(CashLedgerEntry.store_id.in_(store_ids))
     if direction:
         stmt = stmt.where(CashLedgerEntry.direction == direction)
     if entry_type:
@@ -127,12 +127,13 @@ def list_ledger_entries(
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=30, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> LedgerListResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     filtered = _apply_filters(
         select(CashLedgerEntry),
-        store_id=store_id,
+        store_ids=store_ids,
         direction=direction,
         entry_type=entry_type,
         category=category,
@@ -173,7 +174,7 @@ def list_ledger_entries(
                 Decimal("0"),
             ),
         ),
-        store_id=store_id,
+        store_ids=store_ids,
         direction=direction,
         entry_type=entry_type,
         category=category,
@@ -215,9 +216,13 @@ def list_ledger_entries(
 @router.post("", response_model=LedgerEntryResponse, status_code=201)
 def create_ledger_entry(
     body: LedgerCreateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> LedgerEntryResponse:
+    if not actor.scope_all_stores:
+        if not body.store_id:
+            raise AppError("新增资金流水必须指定所属授权店铺", status_code=403, code="STORE_FORBIDDEN")
+        require_store_access(actor, body.store_id)
     if body.store_id and not db.get(Store, body.store_id):
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
     resolved_type = body.entry_type or derive_entry_type(body.direction, body.category)
@@ -254,12 +259,16 @@ def create_ledger_entry(
 def update_ledger_entry(
     entry_id: str,
     body: LedgerUpdateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> LedgerEntryResponse:
     entry = db.get(CashLedgerEntry, entry_id)
     if not entry:
         raise AppError("资金流水不存在", status_code=404, code="LEDGER_NOT_FOUND")
+    if not actor.scope_all_stores:
+        if not entry.store_id:
+            raise AppError("公司公共资金流水仅系统管理员可修改", status_code=403, code="STORE_FORBIDDEN")
+        require_store_access(actor, entry.store_id)
     if entry.is_reversed or entry.reversed_entry_id:
         raise AppError("已冲销或冲销产生的凭证不可直接修改", status_code=400, code="LEDGER_LOCKED")
     for field in ("business_date", "category", "amount_cny", "order_ref", "purchase_ref", "vendor_platform", "note"):
@@ -283,12 +292,16 @@ def update_ledger_entry(
 @router.post("/{entry_id}/reverse", response_model=LedgerEntryResponse, status_code=201)
 def reverse_ledger_entry(
     entry_id: str,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> LedgerEntryResponse:
     orig = db.get(CashLedgerEntry, entry_id)
     if not orig:
         raise AppError("资金流水不存在", status_code=404, code="LEDGER_NOT_FOUND")
+    if not actor.scope_all_stores:
+        if not orig.store_id:
+            raise AppError("公司公共资金流水仅系统管理员可冲销", status_code=403, code="STORE_FORBIDDEN")
+        require_store_access(actor, orig.store_id)
     if orig.is_reversed:
         raise AppError("该笔流水已冲销，请勿重复操作", status_code=409, code="ALREADY_REVERSED")
 
@@ -335,12 +348,13 @@ def export_ledger_excel(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     q: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ):
+    store_ids = resolve_store_scope(actor, store_id)
     filtered = _apply_filters(
         select(CashLedgerEntry),
-        store_id=store_id,
+        store_ids=store_ids,
         direction=direction,
         entry_type=entry_type,
         category=category,

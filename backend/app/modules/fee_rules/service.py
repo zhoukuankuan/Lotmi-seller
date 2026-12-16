@@ -10,17 +10,27 @@ from .models import FeeCalcMode, FeeRule, FeeType
 
 DEFAULT_FEE_RULES = [
     {
-        "name": "平台收单暂估（1.5%）",
+        "name": "平台销售佣金暂估",
+        "fee_type": FeeType.commission,
+        "calc_mode": FeeCalcMode.percent,
+        "rate_value": Decimal("14.0"),
+        "min_per_unit": None,
+        "max_per_unit": None,
+        "currency": "RUB",
+        "note": "默认全局暂估：商品接口未返回佣金且未出实出流水时，按设定比例暂估",
+    },
+    {
+        "name": "平台收单暂估",
         "fee_type": FeeType.acquiring,
         "calc_mode": FeeCalcMode.percent,
         "rate_value": Decimal("1.5"),
         "min_per_unit": None,
         "max_per_unit": None,
         "currency": "RUB",
-        "note": "默认全局暂估：整单未匹配实际收单流水时按销售总额 1.5% 暂估",
+        "note": "默认全局暂估：整单未匹配实际收单流水时按设定比例暂估",
     },
     {
-        "name": "电子服务费暂估（2%，单件 15–200 RUB）",
+        "name": "电子服务费暂估",
         "fee_type": FeeType.electronic_service,
         "calc_mode": FeeCalcMode.percent_with_clamp,
         "rate_value": Decimal("2.0"),
@@ -30,7 +40,7 @@ DEFAULT_FEE_RULES = [
         "note": "跨境电子服务费默认模板，可按店铺覆写",
     },
     {
-        "name": "合同订立费暂估（0.33%）",
+        "name": "合同订立费暂估",
         "fee_type": FeeType.contract_conclusion,
         "calc_mode": FeeCalcMode.percent,
         "rate_value": Decimal("0.33"),

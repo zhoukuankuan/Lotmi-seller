@@ -3,16 +3,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { NAV_GROUPS, SYSTEM_NAV_GROUP } from '@/app/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { isRoleAllowed } from '@/modules/auth/permissions';
 import { useStores } from '@/shared/hooks/useStores';
-
-const SAVED_STORE_KEY = 'lotmi:selected_store_id';
+import { getSavedStoreKey } from '@/shared/hooks/useUrlFilters';
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user } = useAuth();
+  const { user, permissions } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const storesQuery = useStores(open);
-  const isAdmin = user?.role === 'admin';
+  const canSearchCosts = permissions.canAccessPath('/costs');
 
   useEffect(() => {
     if (!open) setQuery('');
@@ -30,17 +30,21 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const navItems = useMemo(() => {
     const kw = query.trim().toLowerCase();
     const visibleSystem = SYSTEM_NAV_GROUP.items
-      .filter((item) => !item.adminOnly || isAdmin)
+      .filter((item) => isRoleAllowed(user?.role, item.allowedRoles))
       .map((item) => ({ ...item, group: SYSTEM_NAV_GROUP.title }));
     const all = [
-      ...NAV_GROUPS.flatMap((g) => g.items.map((item) => ({ ...item, group: g.title }))),
+      ...NAV_GROUPS.flatMap((g) =>
+        g.items
+          .filter((item) => isRoleAllowed(user?.role, item.allowedRoles))
+          .map((item) => ({ ...item, group: g.title })),
+      ),
       ...visibleSystem,
     ];
     if (!kw) return all;
     return all.filter(
       (i) => i.label.toLowerCase().includes(kw) || i.group.toLowerCase().includes(kw) || i.path.includes(kw),
     );
-  }, [isAdmin, query]);
+  }, [query, user?.role]);
 
   const stores = useMemo(() => {
     const kw = query.trim().toLowerCase();
@@ -93,19 +97,21 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  navigate(`/costs?q=${encodeURIComponent(trimmed)}`);
-                  onClose();
-                }}
-                className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[13px] text-foreground hover:bg-muted cursor-pointer"
-              >
-                <span>
-                  在「SKU 成本」中搜索 <strong className="font-mono-num">{trimmed}</strong>
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-              </button>
+              {canSearchCosts ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate(`/costs?q=${encodeURIComponent(trimmed)}`);
+                    onClose();
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[13px] text-foreground hover:bg-muted cursor-pointer"
+                >
+                  <span>
+                    在「SKU 成本」中搜索 <strong className="font-mono-num">{trimmed}</strong>
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -118,7 +124,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   type="button"
                   onClick={() => {
                     try {
-                      window.localStorage.setItem(SAVED_STORE_KEY, s.id);
+                      window.localStorage.setItem(getSavedStoreKey(user?.id), s.id);
                     } catch {
                       // ignore
                     }

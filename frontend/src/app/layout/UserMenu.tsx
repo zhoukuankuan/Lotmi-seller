@@ -1,20 +1,18 @@
 import { Dropdown } from 'antd';
-import { ChevronsUpDown, KeyRound, LogOut, RefreshCw, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronsUpDown, LogOut, RefreshCw, ShieldCheck, UserCog } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { ROLE_LABELS } from '@/modules/auth/permissions';
 import { cn } from '@/shared/utils/cn';
-import { PasswordModal, ProfileModal } from './AccountModals';
-
-const ROLE_LABEL: Record<string, string> = { admin: '管理员', finance: '财务', viewer: '只读' };
+import { AccountSettingsModal } from './AccountModals';
 
 export function UserMenu({ collapsed }: { collapsed: boolean }) {
-  const { user, authEnabled, logout } = useAuth();
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [pwdOpen, setPwdOpen] = useState(false);
+  const { user, authEnabled, permissions, logout } = useAuth();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
-  const isAdmin = user?.role === 'admin';
+  const roleLabel = user ? ROLE_LABELS[user.role] : ROLE_LABELS.viewer;
 
   const initial = (user?.display_name || user?.username || 'U').slice(0, 1).toUpperCase();
   const avatar = (
@@ -34,6 +32,15 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
     );
   }
 
+  const systemMenuItems = [
+    ...(permissions.canManageStores
+      ? [{ key: 'stores', icon: <RefreshCw className="h-3.5 w-3.5" />, label: '店铺与同步' }]
+      : []),
+    ...(permissions.canManageUsers
+      ? [{ key: 'users', icon: <ShieldCheck className="h-3.5 w-3.5" />, label: '账号与权限' }]
+      : []),
+  ];
+
   return (
     <>
       <Dropdown
@@ -51,28 +58,22 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
                 <div className="py-0.5">
                   <div className="text-[13px] font-semibold text-foreground">{user?.display_name}</div>
                   <div className="text-xs text-muted-foreground">
-                    @{user?.username} · {ROLE_LABEL[user?.role ?? 'viewer']}
+                    @{user?.username} · {roleLabel}
                   </div>
                 </div>
               ),
             },
             { type: 'divider' },
-            { key: 'profile', icon: <UserRound className="h-3.5 w-3.5" />, label: '个人资料' },
-            { key: 'password', icon: <KeyRound className="h-3.5 w-3.5" />, label: '修改密码' },
-            { type: 'divider' },
-            { key: 'stores', icon: <RefreshCw className="h-3.5 w-3.5" />, label: '店铺与同步' },
-            ...(isAdmin
-              ? [{ key: 'users', icon: <ShieldCheck className="h-3.5 w-3.5" />, label: '账号与权限' }]
-              : []),
+            ...systemMenuItems,
+            { key: 'account', icon: <UserCog className="h-3.5 w-3.5" />, label: '个人设置' },
             { type: 'divider' },
             { key: 'logout', icon: <LogOut className="h-3.5 w-3.5" />, label: '退出登录', danger: true },
           ],
           onClick: ({ key }) => {
             setMenuOpen(false);
-            if (key === 'profile') setProfileOpen(true);
-            if (key === 'password') setPwdOpen(true);
             if (key === 'stores') navigate('/stores');
             if (key === 'users') navigate('/users');
+            if (key === 'account') setSettingsOpen(true);
             if (key === 'logout') void logout();
           },
         }}
@@ -95,7 +96,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
                   {user?.display_name}
                 </span>
                 <span className="mt-0.5 block truncate text-xs leading-none text-muted-foreground">
-                  {user?.role ?? 'viewer'}
+                  {roleLabel}
                 </span>
               </span>
             ) : null}
@@ -104,8 +105,7 @@ export function UserMenu({ collapsed }: { collapsed: boolean }) {
         </button>
       </Dropdown>
 
-      {profileOpen ? <ProfileModal open onClose={() => setProfileOpen(false)} /> : null}
-      <PasswordModal open={pwdOpen} onClose={() => setPwdOpen(false)} />
+      {settingsOpen ? <AccountSettingsModal open onClose={() => setSettingsOpen(false)} /> : null}
     </>
   );
 }

@@ -17,6 +17,9 @@ class UserBrief(BaseModel):
     username: str
     display_name: str
     role: UserRole
+    scope_all_stores: bool = True
+    store_ids: list[str] = Field(default_factory=list)
+    default_store_id: str | None = None
 
 
 class SetupAdminRequest(BaseModel):
@@ -40,6 +43,9 @@ class UserCreateRequest(BaseModel):
     display_name: str = Field(min_length=1, max_length=120)
     password: str = Field(default="", max_length=128)
     role: UserRole = UserRole.viewer
+    scope_all_stores: bool | None = None
+    store_ids: list[str] = Field(default_factory=list)
+    default_store_id: str | None = None
 
 
 class UserUpdateRequest(BaseModel):
@@ -47,6 +53,10 @@ class UserUpdateRequest(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, max_length=128)
+    scope_all_stores: bool | None = None
+    store_ids: list[str] | None = None
+    default_store_id: str | None = None
+    clear_default_store: bool = False
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -63,5 +73,19 @@ class UserResponse(BaseModel):
     username: str
     display_name: str
     role: UserRole
+    scope_all_stores: bool
+    store_ids: list[str] = Field(default_factory=list)
+    default_store_id: str | None = None
     is_active: bool
+    last_login_at: datetime | None = None
+    created_at: datetime
+
+
+class LoginLogResponse(BaseModel):
+    id: str
+    username: str
+    action: str
+    status: str
+    ip_address: str | None = None
+    reason: str | None = None
     created_at: datetime

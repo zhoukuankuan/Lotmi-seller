@@ -3,12 +3,13 @@ import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AppShell } from '@/app/layout/AppShell';
 import { lotmiAntdTheme } from '@/app/theme';
 import { AuthProvider, useAuth } from '@/modules/auth/AuthContext';
 import { AuthPage } from '@/modules/auth/AuthPage';
+import { isRoleAllowed, ROUTE_ALLOWED_ROLES, type UserRole } from '@/modules/auth/permissions';
 import { PhasePlaceholderPage } from '@/shared/ui/PhasePlaceholderPage';
 
 const DashboardPage = lazy(() =>
@@ -58,13 +59,21 @@ function PageLoadingFallback() {
   );
 }
 
+function RoleGuard({ allowedRoles, children }: { allowedRoles: UserRole[]; children: ReactNode }) {
+  const { user } = useAuth();
+  if (!isRoleAllowed(user?.role, allowedRoles)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
 function AuthedApp() {
   const { loading, authenticated } = useAuth();
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-xs text-muted-foreground">
-        正在连接 Lotmi 控制台…
+        正在连接 Atlix 控制台…
       </div>
     );
   }
@@ -81,13 +90,62 @@ function AuthedApp() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/sku-economics" element={<SkuEconomicsPage />} />
           <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/costs" element={<CostsPage />} />
-          <Route path="/settlement" element={<SettlementPage />} />
-          <Route path="/ledger" element={<LedgerPage />} />
-          <Route path="/rates" element={<RatesPage />} />
-          <Route path="/fee-rules" element={<FeeRulesPage />} />
-          <Route path="/stores" element={<StoresPage />} />
-          <Route path="/users" element={<UsersPage />} />
+          <Route
+            path="/costs"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/costs']}>
+                <CostsPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/settlement"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/settlement']}>
+                <SettlementPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/ledger"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/ledger']}>
+                <LedgerPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/rates"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/rates']}>
+                <RatesPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/fee-rules"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/fee-rules']}>
+                <FeeRulesPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/stores"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/stores']}>
+                <StoresPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/users"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/users']}>
+                <UsersPage />
+              </RoleGuard>
+            }
+          />
           <Route path="/settings" element={<LegacySettingsRedirect />} />
           <Route
             path="/advertising"

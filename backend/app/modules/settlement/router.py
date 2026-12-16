@@ -11,7 +11,7 @@ from app.core.decimal_utils import dec_str, q_money, q_rate
 from app.core.excel_utils import build_download_headers
 from app.core.exceptions import AppError
 from app.core.time_utils import month_to_date_range, utcnow
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.deps import Actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
 from app.modules.stores.models import Store
 
@@ -69,10 +69,11 @@ def _serialize_payout(p: PayoutRecord, store_name: str) -> PayoutResponse:
 def get_monthly_settlement(
     period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     store_id: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> MonthlySettlementResponse:
-    data = build_monthly_settlement(db, period_month, store_id)
+    store_ids = resolve_store_scope(actor, store_id)
+    data = build_monthly_settlement(db, period_month, store_id, store_ids=store_ids)
     return MonthlySettlementResponse(**data)
 
 
@@ -87,13 +88,15 @@ def list_accrual_transactions(
     fees_only: bool = Query(default=True),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=30, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> AccrualTransactionPageResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     data = list_accrual_transactions_paged(
         db,
         period_month=period_month,
         store_id=store_id,
+        store_ids=store_ids,
         group_key=group_key,
         operation_type=operation_type,
         scope=scope,
@@ -108,9 +111,10 @@ def list_accrual_transactions(
 @router.post("/sync", response_model=SettlementSyncResponse)
 async def sync_platform_settlement(
     body: SettlementSyncRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> SettlementSyncResponse:
+    require_store_access(actor, body.store_id)
     store = db.get(Store, body.store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
@@ -135,13 +139,15 @@ def list_cogs_vouchers(
     status: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=30, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> CogsEntryPageResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     data = list_cogs_entries_paged(
         db,
         period_month=period_month,
         store_id=store_id,
+        store_ids=store_ids,
         search=search,
         status=status,
         page=page,
@@ -153,9 +159,10 @@ def list_cogs_vouchers(
 @router.post("/cogs/sync", response_model=dict)
 def trigger_cogs_sync(
     body: PeriodLockRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> dict:
+    require_store_access(actor, body.store_id)
     res = sync_cogs_entries_for_month(db, body.store_id, body.period_month)
     record_audit(
         db,
@@ -173,13 +180,14 @@ def trigger_cogs_sync(
 def list_payouts(
     period_month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     store_id: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> list[PayoutResponse]:
+    store_ids = resolve_store_scope(actor, store_id)
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
     stmt = select(PayoutRecord)
-    if store_id:
-        stmt = stmt.where(PayoutRecord.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(PayoutRecord.store_id.in_(store_ids))
     if period_month:
         start_d, end_d = month_to_date_range(period_month)
         stmt = stmt.where(
@@ -199,9 +207,10 @@ def list_payouts(
 @router.post("/payouts", response_model=PayoutResponse, status_code=201)
 def create_payout(
     body: PayoutCreateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> PayoutResponse:
+    require_store_access(actor, body.store_id)
     store = db.get(Store, body.store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
@@ -240,12 +249,13 @@ def create_payout(
 def confirm_payout(
     payout_id: str,
     body: PayoutConfirmRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> PayoutResponse:
     rec = db.get(PayoutRecord, payout_id)
     if not rec:
         raise AppError("回款记录不存在", status_code=404, code="PAYOUT_NOT_FOUND")
+    require_store_access(actor, rec.store_id)
     if body.confirmed_cny is not None:
         rec.confirmed_cny = body.confirmed_cny
     if body.settlement_month is not None:
@@ -274,9 +284,10 @@ def confirm_payout(
 async def import_payouts_xlsx(
     store_id: str = Form(...),
     file: UploadFile = File(...),
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> PayoutImportResponse:
+    require_store_access(actor, store_id)
     store = db.get(Store, store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
@@ -297,9 +308,10 @@ async def import_payouts_xlsx(
 @router.post("/statements", response_model=StatementResponse, status_code=201)
 def upsert_statement(
     body: StatementCreateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> StatementResponse:
+    require_store_access(actor, body.store_id)
     store = db.get(Store, body.store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
@@ -365,9 +377,10 @@ def upsert_statement(
 @router.post("/lock", response_model=PeriodLockResponse)
 def lock_period(
     body: PeriodLockRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> PeriodLockResponse:
+    require_store_access(actor, body.store_id)
     lock = db.scalar(
         select(AccountingPeriodLock).where(
             AccountingPeriodLock.store_id == body.store_id,
@@ -449,11 +462,12 @@ def unlock_period(
 def export_settlement_excel(
     period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     store_id: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ):
-    content = export_settlement_workbook(db, period_month, store_id)
-    store_label = "全部店铺"
+    store_ids = resolve_store_scope(actor, store_id)
+    content = export_settlement_workbook(db, period_month, store_id, store_ids=store_ids)
+    store_label = "全部授权店铺" if store_ids is not None else "全部店铺"
     if store_id:
         store_name = db.scalar(select(Store.name).where(Store.id == store_id))
         if store_name:

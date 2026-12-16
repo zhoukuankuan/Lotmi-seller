@@ -9,8 +9,8 @@ from app.core.exceptions import AppError
 from app.core.schemas import PaginatedResponse
 from app.core.security import encrypt_secret
 from app.core.time_utils import as_utc, utcnow
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
-from app.modules.auth.models import UserRole
+from app.modules.auth.deps import Actor, get_current_actor, require_roles, require_store_access, resolve_store_scope
+from app.modules.auth.models import UserRole, UserStoreScope
 from app.platform.client import PlatformApiError
 from app.platform.seller_api import LotmiSellerApi
 
@@ -63,10 +63,13 @@ def list_stores(
     active_only: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[StoreResponse]:
+    allowed_ids = resolve_store_scope(actor, None)
     stmt = select(Store)
+    if allowed_ids is not None:
+        stmt = stmt.where(Store.id.in_(allowed_ids))
     if q and q.strip():
         kw = f"%{q.strip()}%"
         stmt = stmt.where(or_(Store.name.ilike(kw), Store.client_id.ilike(kw)))
@@ -85,7 +88,7 @@ def list_stores(
 @router.post("", response_model=StoreResponse, status_code=201)
 def create_store(
     body: StoreCreateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> StoreResponse:
     cid = body.client_id.strip()
@@ -108,6 +111,8 @@ def create_store(
     )
     db.add(store)
     db.flush()
+    if not actor.scope_all_stores and not actor.is_anonymous:
+        db.add(UserStoreScope(user_id=actor.id, store_id=store.id))
     record_audit(
         db,
         actor=actor,
@@ -125,9 +130,10 @@ def create_store(
 def update_store(
     store_id: str,
     body: StoreUpdateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> StoreResponse:
+    require_store_access(actor, store_id)
     store = db.get(Store, store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
@@ -170,9 +176,10 @@ def update_store(
 @router.post("/{store_id}/test-connection", response_model=StoreConnectionTestResponse)
 async def test_store_connection(
     store_id: str,
-    _actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> StoreConnectionTestResponse:
+    require_store_access(actor, store_id)
     store = db.get(Store, store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")

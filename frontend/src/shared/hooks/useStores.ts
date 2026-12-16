@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient } from '@/shared/api/client';
 import { useRememberedStore } from '@/shared/hooks/useUrlFilters';
 
 export function useStores(enabled = true) {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: ['stores-select'],
+    queryKey: ['stores-select', user?.id ?? 'anon'],
     enabled,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/stores', { params: { query: { page_size: 200 } } });
@@ -15,16 +17,23 @@ export function useStores(enabled = true) {
 }
 
 export function useStoreSelection() {
+  const { user } = useAuth();
   const storesQuery = useStores();
-  const { storeId, setStoreId } = useRememberedStore(storesQuery.data);
+  const { storeId, setStoreId } = useRememberedStore(
+    storesQuery.data,
+    user?.id,
+    user?.default_store_id,
+  );
+  const stores = storesQuery.data ?? [];
+  const allLabel = user?.scope_all_stores === false ? '全部授权店铺' : '全部店铺';
   const storeOptions = [
-    { value: '', label: '全部店铺' },
-    ...(storesQuery.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+    { value: '', label: allLabel },
+    ...stores.map((s) => ({ value: s.id, label: s.name })),
   ];
-  const activeStore = (storesQuery.data ?? []).find((s) => s.id === storeId) ?? null;
+  const activeStore = stores.find((s) => s.id === storeId) ?? null;
   return {
     storesQuery,
-    stores: storesQuery.data ?? [],
+    stores,
     storeId,
     setStoreId,
     storeOptions,

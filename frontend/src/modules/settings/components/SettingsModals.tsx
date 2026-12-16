@@ -1,4 +1,6 @@
+import { Select as AntSelect } from 'antd';
 import type { FormEvent } from 'react';
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, type UserRole } from '@/modules/auth/permissions';
 import type { components } from '@/shared/api/schema';
 import { Button } from '@/shared/ui/Button';
 import { Input, Select } from '@/shared/ui/Fields';
@@ -11,6 +13,7 @@ export function FeeRuleModal({
   open,
   editingRule,
   stores,
+  allowGlobal = true,
   ruleStoreId,
   ruleName,
   feeType,
@@ -21,6 +24,7 @@ export function FeeRuleModal({
   ruleCurrency,
   ruleNote,
   saving,
+  error,
   onStoreIdChange,
   onNameChange,
   onFeeTypeChange,
@@ -36,6 +40,7 @@ export function FeeRuleModal({
   open: boolean;
   editingRule: FeeRuleItem | null;
   stores: Array<{ id: string; name: string }>;
+  allowGlobal?: boolean;
   ruleStoreId: string;
   ruleName: string;
   feeType: 'commission' | 'acquiring' | 'electronic_service' | 'contract_conclusion' | 'logistics' | 'other';
@@ -46,6 +51,7 @@ export function FeeRuleModal({
   ruleCurrency: string;
   ruleNote: string;
   saving: boolean;
+  error?: string | null;
   onStoreIdChange: (v: string) => void;
   onNameChange: (v: string) => void;
   onFeeTypeChange: (
@@ -68,6 +74,11 @@ export function FeeRuleModal({
       widthClass="max-w-md"
     >
       <form onSubmit={onSubmit} className="space-y-3.5">
+        {error ? (
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {error}
+          </div>
+        ) : null}
         <div>
           <label className="mb-1.5 block text-xs font-medium text-foreground">规则名称</label>
           <Input
@@ -83,7 +94,7 @@ export function FeeRuleModal({
             <div>
               <label className="mb-1.5 block text-xs font-medium text-foreground">适用范围</label>
               <Select className="w-full" value={ruleStoreId} onChange={(e) => onStoreIdChange(e.target.value)}>
-                <option value="">全局默认</option>
+                {allowGlobal ? <option value="">全局默认</option> : null}
                 {stores.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -120,7 +131,7 @@ export function FeeRuleModal({
             </label>
             <Input
               type="number"
-              step="0.01"
+              step="any"
               min="0"
               value={rateValue}
               onChange={(e) => onRateValueChange(e.target.value)}
@@ -133,11 +144,11 @@ export function FeeRuleModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-foreground">单件下限</label>
-              <Input type="number" step="0.01" min="0" value={minUnit} onChange={(e) => onMinUnitChange(e.target.value)} />
+              <Input type="number" step="any" min="0" value={minUnit} onChange={(e) => onMinUnitChange(e.target.value)} />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-foreground">单件上限</label>
-              <Input type="number" step="0.01" min="0" value={maxUnit} onChange={(e) => onMaxUnitChange(e.target.value)} />
+              <Input type="number" step="any" min="0" value={maxUnit} onChange={(e) => onMaxUnitChange(e.target.value)} />
             </div>
           </div>
         ) : null}
@@ -169,15 +180,22 @@ export function FeeRuleModal({
 export function UserEditModal({
   open,
   editingUser,
+  stores,
   username,
   displayName,
   role,
+  scopeAllStores,
+  storeIds,
+  defaultStoreId,
   changePwd,
   password,
   saving,
   onUsernameChange,
   onDisplayNameChange,
   onRoleChange,
+  onScopeAllChange,
+  onStoreIdsChange,
+  onDefaultStoreIdChange,
   onChangePwdChange,
   onPasswordChange,
   onSubmit,
@@ -185,20 +203,34 @@ export function UserEditModal({
 }: {
   open: boolean;
   editingUser: UserItem | null;
+  stores: Array<{ id: string; name: string }>;
   username: string;
   displayName: string;
-  role: 'admin' | 'finance' | 'viewer';
+  role: UserRole;
+  scopeAllStores: boolean;
+  storeIds: string[];
+  defaultStoreId: string;
   changePwd: boolean;
   password: string;
   saving: boolean;
   onUsernameChange: (v: string) => void;
   onDisplayNameChange: (v: string) => void;
-  onRoleChange: (v: 'admin' | 'finance' | 'viewer') => void;
+  onRoleChange: (v: UserRole) => void;
+  onScopeAllChange: (v: boolean) => void;
+  onStoreIdsChange: (v: string[]) => void;
+  onDefaultStoreIdChange: (v: string) => void;
   onChangePwdChange: (v: boolean) => void;
   onPasswordChange: (v: string) => void;
   onSubmit: (e: FormEvent) => void;
   onClose: () => void;
 }) {
+  const isAdminRole = role === 'admin';
+  const isOperatorRole = role === 'operator';
+  const effectiveScopeAll = isAdminRole ? true : isOperatorRole ? false : scopeAllStores;
+  const defaultStoreCandidates = effectiveScopeAll
+    ? stores
+    : stores.filter((s) => storeIds.includes(s.id));
+
   return (
     <Modal
       open={open}
@@ -218,13 +250,76 @@ export function UserEditModal({
           <Input value={displayName} onChange={(e) => onDisplayNameChange(e.target.value)} required />
         </div>
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-foreground">角色</label>
-          <Select className="w-full" value={role} onChange={(e) => onRoleChange(e.target.value as any)}>
-            <option value="finance">finance（维护成本、汇率、结算、记账）</option>
-            <option value="viewer">viewer（查看报表与导出）</option>
-            <option value="admin">admin（全部权限含店铺与账号）</option>
+          <label className="mb-1.5 block text-xs font-medium text-foreground">角色权限</label>
+          <Select className="w-full" value={role} onChange={(e) => onRoleChange(e.target.value as UserRole)}>
+            {(['operator', 'finance', 'viewer', 'admin'] as UserRole[]).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]} — {ROLE_DESCRIPTIONS[r]}
+              </option>
+            ))}
           </Select>
         </div>
+
+        {!isAdminRole ? (
+          <div className="space-y-2.5 rounded-lg border border-border bg-muted/35 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-foreground">授权可见店铺</span>
+              {!isOperatorRole ? (
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={scopeAllStores}
+                    onChange={(e) => onScopeAllChange(e.target.checked)}
+                    className="rounded border-border accent-primary"
+                  />
+                  全部店铺
+                </label>
+              ) : (
+                <span className="text-xs text-muted-foreground">运营仅可访问绑定店铺</span>
+              )}
+            </div>
+
+            {!effectiveScopeAll ? (
+              <AntSelect
+                mode="multiple"
+                showSearch
+                placeholder="请选择该账号可管理的店铺"
+                value={storeIds}
+                onChange={(vals) => {
+                  onStoreIdsChange(vals);
+                  if (defaultStoreId && !vals.includes(defaultStoreId)) {
+                    onDefaultStoreIdChange('');
+                  }
+                }}
+                style={{ width: '100%' }}
+                optionFilterProp="label"
+                options={stores.map((s) => ({ value: s.id, label: s.name }))}
+              />
+            ) : (
+              <div className="text-xs text-muted-foreground">当前配置为可查看全部店铺数据。</div>
+            )}
+          </div>
+        ) : null}
+
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-foreground">默认进入店铺（可选）</label>
+          <AntSelect
+            showSearch
+            allowClear
+            placeholder={
+              !effectiveScopeAll && defaultStoreCandidates.length === 0
+                ? '请先选择授权店铺'
+                : '不指定（默认选首个授权店铺）'
+            }
+            value={defaultStoreId || undefined}
+            onChange={(v) => onDefaultStoreIdChange(v || '')}
+            style={{ width: '100%' }}
+            optionFilterProp="label"
+            disabled={!effectiveScopeAll && defaultStoreCandidates.length === 0}
+            options={defaultStoreCandidates.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        </div>
+
         {editingUser ? (
           <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
             <input

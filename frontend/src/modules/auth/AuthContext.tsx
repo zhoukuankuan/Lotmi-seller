@@ -1,12 +1,16 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/shared/api/client';
+import { apiClient, UNAUTHORIZED_EVENT } from '@/shared/api/client';
+import { getPermissions, type RolePermissions, type UserRole } from './permissions';
 
 export interface AuthUser {
   id: string;
   username: string;
   display_name: string;
-  role: 'admin' | 'finance' | 'viewer';
+  role: UserRole;
+  scope_all_stores: boolean;
+  store_ids: string[];
+  default_store_id: string | null;
 }
 
 interface AuthContextValue {
@@ -15,7 +19,9 @@ interface AuthContextValue {
   needsSetup: boolean;
   authenticated: boolean;
   user: AuthUser | null;
+  permissions: RolePermissions;
   refetch: () => Promise<void>;
+  resetSessionCache: () => void;
   logout: () => Promise<void>;
 }
 
@@ -34,10 +40,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleTime: 60_000,
   });
 
-  const logout = async () => {
+  useEffect(() => {
+    const onUnauthorized = () => {
+      qc.setQueryData(['auth-status'], (prev: { auth_enabled?: boolean; needs_setup?: boolean } | undefined) => ({
+        auth_enabled: prev?.auth_enabled ?? true,
+        needs_setup: prev?.needs_setup ?? false,
+        authenticated: false,
+        user: null,
+      }));
+      qc.removeQueries({
+        predicate: (q) => q.queryKey[0] !== 'auth-status',
+      });
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [qc]);
+
+  const resetSessionCache = useCallback(() => {
+    qc.removeQueries({
+      predicate: (q) => q.queryKey[0] !== 'auth-status',
+    });
+  }, [qc]);
+
+  const logout = useCallback(async () => {
     await apiClient.POST('/api/auth/logout');
+    qc.removeQueries({
+      predicate: (q) => q.queryKey[0] !== 'auth-status',
+    });
     await qc.invalidateQueries({ queryKey: ['auth-status'] });
-  };
+  }, [qc]);
+
+  const user = (query.data?.user as AuthUser | null) ?? null;
+  const permissions = useMemo(() => getPermissions(user?.role), [user?.role]);
 
   return (
     <AuthContext.Provider
@@ -46,10 +80,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authEnabled: query.data?.auth_enabled ?? true,
         needsSetup: query.data?.needs_setup ?? false,
         authenticated: query.data?.authenticated ?? false,
-        user: (query.data?.user as AuthUser | null) ?? null,
+        user,
+        permissions,
         refetch: async () => {
           await query.refetch();
         },
+        resetSessionCache,
         logout,
       }}
     >

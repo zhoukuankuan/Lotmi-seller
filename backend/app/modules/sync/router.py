@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import record_audit
 from app.core.database import SessionLocal, get_db
 from app.core.exceptions import AppError
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.deps import Actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
 from app.modules.stores.models import Store
 
@@ -44,12 +44,13 @@ def _serialize_run(r: SyncRun) -> SyncRunResponse:
 def list_sync_runs(
     store_id: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> list[SyncRunResponse]:
+    store_ids = resolve_store_scope(actor, store_id)
     stmt = select(SyncRun)
-    if store_id:
-        stmt = stmt.where(SyncRun.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(SyncRun.store_id.in_(store_ids))
     rows = db.scalars(stmt.order_by(SyncRun.started_at.desc()).limit(limit)).all()
     return [_serialize_run(r) for r in rows]
 
@@ -57,9 +58,10 @@ def list_sync_runs(
 @router.get("/stores/{store_id}/failed-days", response_model=list[SyncDayStateResponse])
 def list_failed_days(
     store_id: str,
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> list[SyncDayStateResponse]:
+    require_store_access(actor, store_id)
     rows = db.scalars(
         select(SyncDayState)
         .where(SyncDayState.store_id == store_id, SyncDayState.status == SyncDayStatus.failed)
@@ -81,12 +83,13 @@ def list_failed_days(
 @router.get("/runs/{run_id}", response_model=SyncRunResponse)
 def get_sync_run(
     run_id: str,
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> SyncRunResponse:
     run = db.get(SyncRun, run_id)
     if not run:
         raise AppError("同步任务不存在", status_code=404, code="SYNC_RUN_NOT_FOUND")
+    require_store_access(actor, run.store_id)
     return _serialize_run(run)
 
 
@@ -94,9 +97,10 @@ def get_sync_run(
 async def trigger_store_sync(
     store_id: str,
     body: SyncTriggerRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> SyncRunResponse:
+    require_store_access(actor, store_id)
     store = db.get(Store, store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
@@ -131,9 +135,10 @@ async def trigger_store_sync(
 async def upload_delivery_evidence(
     store_id: str,
     file: UploadFile = File(...),
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> SyncRunResponse:
+    require_store_access(actor, store_id)
     store = db.get(Store, store_id)
     if not store:
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")

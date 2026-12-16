@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.core.decimal_utils import dec_str
 from app.core.exceptions import AppError
 from app.core.schemas import PaginatedResponse
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.deps import Actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
 from app.modules.orders.models import Order, OrderItem
 from app.modules.orders.profit_engine import recompute_orders_for_sku
@@ -52,10 +52,11 @@ def list_sku_catalog(
     missing_only: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=30, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[SkuCatalogItemResponse]:
     """Unified SKU catalog combining SKUs seen in orders and SKUs with cost versions."""
+    store_ids = resolve_store_scope(actor, store_id)
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
 
     # Aggregate SKUs from orders
@@ -71,8 +72,8 @@ def list_sku_catalog(
         .join(OrderItem, OrderItem.order_id == Order.id)
         .group_by(Order.store_id, OrderItem.sku)
     )
-    if store_id:
-        order_sku_stmt = order_sku_stmt.where(Order.store_id == store_id)
+    if store_ids is not None:
+        order_sku_stmt = order_sku_stmt.where(Order.store_id.in_(store_ids))
 
     catalog: dict[tuple[str, str], dict] = {}
     for sid, sku, offer_id, pname, ocnt, earliest in db.execute(order_sku_stmt).all():
@@ -87,8 +88,8 @@ def list_sku_catalog(
         }
 
     ver_stmt = select(SkuCostVersion).where(SkuCostVersion.is_active.is_(True))
-    if store_id:
-        ver_stmt = ver_stmt.where(SkuCostVersion.store_id == store_id)
+    if store_ids is not None:
+        ver_stmt = ver_stmt.where(SkuCostVersion.store_id.in_(store_ids))
     for v in db.scalars(ver_stmt.order_by(SkuCostVersion.effective_from.desc())).all():
         key = (v.store_id, v.sku)
         entry = catalog.setdefault(
@@ -151,9 +152,10 @@ def list_sku_catalog(
 def list_sku_versions(
     store_id: str = Query(...),
     sku: str = Query(...),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> list[SkuCostVersionResponse]:
+    require_store_access(actor, store_id)
     rows = db.scalars(
         select(SkuCostVersion)
         .where(SkuCostVersion.store_id == store_id, SkuCostVersion.sku == sku)
@@ -165,17 +167,18 @@ def list_sku_versions(
 @router.get("/export.xlsx")
 def export_costs_excel(
     store_id: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ):
+    store_ids = resolve_store_scope(actor, store_id)
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
     stmt = select(SkuCostVersion).order_by(
         SkuCostVersion.store_id.asc(),
         SkuCostVersion.sku.asc(),
         SkuCostVersion.effective_from.desc(),
     )
-    if store_id:
-        stmt = stmt.where(SkuCostVersion.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(SkuCostVersion.store_id.in_(store_ids))
     rows = db.scalars(stmt).all()
 
     wb = Workbook()
@@ -210,9 +213,10 @@ def export_costs_excel(
 @router.post("/versions", response_model=SkuCostSaveReceipt, status_code=201)
 def create_sku_cost_version(
     body: SkuCostCreateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> SkuCostSaveReceipt:
+    require_store_access(actor, body.store_id)
     if not db.get(Store, body.store_id):
         raise AppError("店铺不存在", status_code=404, code="STORE_NOT_FOUND")
 
@@ -259,12 +263,13 @@ def create_sku_cost_version(
 def update_sku_cost_version(
     version_id: str,
     body: SkuCostUpdateRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> SkuCostSaveReceipt:
     ver = db.get(SkuCostVersion, version_id)
     if not ver:
         raise AppError("成本版本不存在", status_code=404, code="COST_VERSION_NOT_FOUND")
+    require_store_access(actor, ver.store_id)
     if body.effective_from is not None:
         ver.effective_from = body.effective_from
     if body.unit_cost_cny is not None:

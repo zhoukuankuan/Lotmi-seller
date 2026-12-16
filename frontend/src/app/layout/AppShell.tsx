@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { NAV_GROUPS, SYSTEM_NAV_GROUP, type NavItem } from '@/app/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { isRoleAllowed } from '@/modules/auth/permissions';
 import { cn } from '@/shared/utils/cn';
 import { CommandPalette } from './CommandPalette';
 import { UserMenu } from './UserMenu';
@@ -84,9 +85,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const isAdmin = user?.role === 'admin';
-  const visibleSystemItems = SYSTEM_NAV_GROUP.items.filter((i) => !i.adminOnly || isAdmin);
-  const allGroups = [...NAV_GROUPS, { ...SYSTEM_NAV_GROUP, items: visibleSystemItems }];
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((i) => isRoleAllowed(user?.role, i.allowedRoles)),
+  })).filter((group) => group.items.length > 0);
+  const visibleSystemItems = SYSTEM_NAV_GROUP.items.filter((i) => isRoleAllowed(user?.role, i.allowedRoles));
+  const allGroups = [...visibleNavGroups, { ...SYSTEM_NAV_GROUP, items: visibleSystemItems }];
   const currentGroup = allGroups.find((g) => g.items.some((i) => location.pathname.startsWith(i.path)));
   const currentItem = currentGroup?.items.find((i) => location.pathname.startsWith(i.path));
 
@@ -106,14 +110,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         >
           {collapsed ? (
-            <img src="/lotmi-mark.svg" alt="Lotmi" className="h-7 w-7 shrink-0 rounded-md select-none" />
+            <img src="/atlix-mark.svg?v=2" alt="Atlix" className="h-7 w-7 shrink-0 rounded-md select-none" />
           ) : (
-            <img src="/lotmi-system-logo.svg" alt="Lotmi system" className="h-[22px] w-auto select-none" />
+            <img src="/atlix-logo.svg?v=2" alt="Atlix Seller Operating System" className="h-8 w-auto select-none" />
           )}
         </div>
 
         <nav className={cn('flex-1 overflow-y-auto py-3', collapsed ? 'px-2 space-y-3' : 'px-3 space-y-5')}>
-          {NAV_GROUPS.map((group) => (
+          {visibleNavGroups.map((group) => (
             <div key={group.key}>
               {!collapsed ? (
                 <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{group.title}</div>
@@ -166,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-muted-foreground/70" />
                 </>
               ) : null}
-              <span className="truncate font-medium text-foreground">{currentItem?.label ?? 'Lotmi'}</span>
+              <span className="truncate font-medium text-foreground">{currentItem?.label ?? 'Atlix'}</span>
             </div>
           </div>
 
@@ -196,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex h-13 items-center justify-between border-b border-border px-4">
-                <img src="/lotmi-system-logo.svg" alt="Lotmi system" className="h-[21px] w-auto select-none" />
+                <img src="/atlix-logo.svg?v=2" alt="Atlix Seller Operating System" className="h-8 w-auto select-none" />
                 <button
                   type="button"
                   onClick={() => setMobileOpen(false)}
@@ -207,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </button>
               </div>
               <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-                {NAV_GROUPS.map((group) => (
+                {visibleNavGroups.map((group) => (
                   <div key={group.key}>
                     <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{group.title}</div>
                     <div className="space-y-0.5">

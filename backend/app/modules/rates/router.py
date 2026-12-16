@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -9,10 +9,10 @@ from app.core.database import get_db
 from app.core.decimal_utils import q_rate
 from app.core.exceptions import AppError
 from app.core.schemas import PaginatedResponse
-from app.modules.auth.deps import Actor, get_current_actor, require_roles
+from app.modules.auth.deps import Actor, require_roles
 from app.modules.auth.models import UserRole
 from app.modules.orders.models import Order
-from app.modules.orders.profit_engine import compute_order_profit, recompute_orders_incremental
+from app.modules.orders.profit_engine import compute_order_profit, run_incremental_recompute_task
 
 from .models import ExchangeRate, RatePurpose
 from .schemas import CbrSyncRequest, CbrSyncResponse, RateImportResponse, RateResponse, RateUpsertRequest
@@ -41,7 +41,7 @@ def list_rates(
     date_to: date | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=30, ge=1, le=200),
-    _actor: Actor = Depends(get_current_actor),
+    _actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator, UserRole.finance)),
     db: Session = Depends(get_db),
 ) -> PaginatedResponse[RateResponse]:
     stmt = select(ExchangeRate)
@@ -66,7 +66,8 @@ def list_rates(
 @router.post("", response_model=RateResponse, status_code=201)
 def create_or_update_rate(
     body: RateUpsertRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    background_tasks: BackgroundTasks,
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> RateResponse:
     row, _ = upsert_rate(
@@ -78,7 +79,6 @@ def create_or_update_rate(
         source="manual",
     )
     db.flush()
-    recompute_orders_incremental(db, date_from=body.rate_date)
     record_audit(
         db,
         actor=actor,
@@ -89,15 +89,21 @@ def create_or_update_rate(
     )
     db.commit()
     db.refresh(row)
+    background_tasks.add_task(
+        run_incremental_recompute_task,
+        db.get_bind(),
+        date_from=body.rate_date,
+    )
     return _serialize(row)
 
 
 @router.post("/import", response_model=RateImportResponse)
 async def import_rates(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     currency: str = Form(default="CNY"),
     purpose_mode: str = Form(default="BOTH"),  # GOODS | SERVICES | PAYOUT | BOTH
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> RateImportResponse:
     content = await file.read()
@@ -124,7 +130,6 @@ async def import_rates(
             else:
                 updated += 1
     db.flush()
-    recompute_orders_incremental(db, date_from=min(dt for dt, _ in pairs))
     record_audit(
         db,
         actor=actor,
@@ -133,6 +138,11 @@ async def import_rates(
         detail={"currency": currency.upper(), "inserted": inserted, "updated": updated},
     )
     db.commit()
+    background_tasks.add_task(
+        run_incremental_recompute_task,
+        db.get_bind(),
+        date_from=min(dt for dt, _ in pairs),
+    )
     return RateImportResponse(
         inserted=inserted,
         updated=updated,
@@ -144,7 +154,7 @@ async def import_rates(
 @router.post("/sync-cbr", response_model=CbrSyncResponse)
 async def sync_cbr_rates(
     body: CbrSyncRequest,
-    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.finance)),
+    actor: Actor = Depends(require_roles(UserRole.admin, UserRole.operator)),
     db: Session = Depends(get_db),
 ) -> CbrSyncResponse:
     curr = body.currency.upper()

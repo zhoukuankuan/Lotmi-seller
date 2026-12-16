@@ -1621,3 +1621,62 @@ def test_fbp_fbo_dispatch_date_backfill_preserves_rfbs_rules(client_and_db):
         assert o_fbp_cancelled_logi.shipped_date == date(2026, 11, 18)
         assert o_fbp_cancelled.shipped_date is None
         assert o_rfbs_awaiting.shipped_date is None
+
+
+def test_update_fee_rule_preserves_calc_mode_enum_and_recomputes(client_and_db):
+    client, SessionMaker = client_and_db
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "display_name": "Admin", "password": ""},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "费率编辑测试店", "client_id": "55003", "api_key": "k-55003"},
+    ).json()["id"]
+
+    from app.modules.orders.models import FulfillmentType
+    from app.modules.orders.profit_engine import compute_order_profit
+    from app.modules.sync.service import upsert_posting
+
+    with SessionMaker() as db:
+        store = db.get(Store, store_id)
+        order = upsert_posting(
+            db,
+            store,
+            {
+                "posting_number": "55003-0001-1",
+                "status": "delivering",
+                "order_date": "2026-11-10T08:00:00Z",
+                "in_process_at": "2026-11-11T08:00:00Z",
+                "products": [{"sku": "SKU-55003", "name": "测试商品", "quantity": 1, "price": "100.00", "currency_code": "RUB"}],
+            },
+            FulfillmentType.rFBS,
+        )
+        compute_order_profit(db, order)
+        db.commit()
+
+    rules = client.get("/api/fee-rules", headers=headers).json()
+    comm_rule = next(r for r in rules if r["fee_type"] == "commission" and r["store_id"] is None)
+
+    patch_res = client.patch(
+        f"/api/fee-rules/{comm_rule['id']}",
+        headers=headers,
+        json={
+            "name": comm_rule["name"],
+            "calc_mode": comm_rule["calc_mode"],
+            "rate_value": "15.5",
+            "min_per_unit": None,
+            "max_per_unit": None,
+            "note": "更新佣金比例",
+        },
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["rate_value"] == "15.5"
+
+    orders_res = client.get("/api/orders", headers=headers, params={"store_id": store_id}).json()
+    assert orders_res["total"] == 1
+    detail = client.get(f"/api/orders/{orders_res['items'][0]['id']}", headers=headers).json()
+    comm_line = next(b for b in detail["breakdown"] if b["category"] == "commission")
+    assert comm_line["amount_original"] == "15.50"

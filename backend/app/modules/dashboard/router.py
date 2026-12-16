@@ -9,8 +9,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.decimal_utils import dec_str, q_money
 from app.core.time_utils import as_utc, month_to_date_range, utcnow
-from app.modules.auth.deps import Actor, get_current_actor
-from app.modules.ledger.models import CashLedgerEntry, LedgerDirection, LedgerEntryType
+from app.modules.auth.deps import Actor, get_current_actor, resolve_store_scope
 from app.modules.orders.models import CompletenessStatus, LifecycleStage, Order, OrderProfitSnapshot
 from app.modules.settlement.models import PayoutRecord
 from app.modules.settlement.service import build_monthly_settlement
@@ -19,6 +18,7 @@ from app.modules.sync.models import SyncDayState, SyncDayStatus
 
 from .schemas import (
     DashboardOverviewResponse,
+    DashboardSkuHighlightItem,
     ExceptionTodoItem,
     MonthlyTrendPoint,
     SkuEconomicsResponse,
@@ -45,9 +45,10 @@ def _prev_months(period_month: str, count: int = 6) -> list[str]:
 def get_dashboard_overview(
     period_month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     store_id: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
+    actor: Actor = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ) -> DashboardOverviewResponse:
+    store_ids = resolve_store_scope(actor, store_id)
     start_d, end_d = month_to_date_range(period_month)
 
     # 1. Layer 1: Order Operating Profit in period_month (aligned with /orders default: delivered_date)
@@ -56,8 +57,8 @@ def get_dashboard_overview(
         .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
         .where(Order.delivered_date >= start_d, Order.delivered_date <= end_d)
     )
-    if store_id:
-        o_stmt = o_stmt.where(Order.store_id == store_id)
+    if store_ids is not None:
+        o_stmt = o_stmt.where(Order.store_id.in_(store_ids))
     orders = db.scalars(o_stmt).all()
 
     order_sales = Decimal("0")
@@ -91,8 +92,8 @@ def get_dashboard_overview(
             )
         )
     )
-    if store_id:
-        ex_stmt = ex_stmt.where(Order.store_id == store_id)
+    if store_ids is not None:
+        ex_stmt = ex_stmt.where(Order.store_id.in_(store_ids))
     ex_orders = db.scalars(ex_stmt).all()
     missing_cost_orders = 0
     missing_ship_orders = 0
@@ -104,52 +105,39 @@ def get_dashboard_overview(
             missing_cost_orders += 1
 
     # 2. Layer 2: Platform Settlement Profit
-    settlement = build_monthly_settlement(db, period_month, store_id)
+    settlement = build_monthly_settlement(db, period_month, store_id, store_ids=store_ids)
     settlement_profit = (
         Decimal(settlement["settlement_net_profit_cny"])
         if settlement["settlement_net_profit_cny"] is not None
         else None
     )
 
-    # 3. Cash Ledger: ONLY operating_expense is deducted from comprehensive net profit!
-    op_stmt = select(CashLedgerEntry).where(
-        CashLedgerEntry.business_date >= start_d,
-        CashLedgerEntry.business_date <= end_d,
-        CashLedgerEntry.entry_type == LedgerEntryType.operating_expense,
-    )
-    if store_id:
-        op_stmt = op_stmt.where(CashLedgerEntry.store_id == store_id)
-    op_entries = db.scalars(op_stmt).all()
-    op_expense = Decimal("0")
-    for e in op_entries:
-        amt = Decimal(e.amount_cny)
-        op_expense += amt if e.direction == LedgerDirection.outflow else -amt
-
+    # 3. Cash Ledger is independent petty cash; do NOT deduct from comprehensive net profit.
     comprehensive = (
-        q_money(settlement_profit - op_expense)
+        q_money(settlement_profit)
         if settlement_profit is not None
-        else q_money(order_profit - op_expense)
+        else q_money(order_profit)
     )
 
     # 4. Unified Actionable Exceptions Hub
     unconfirmed_payouts_stmt = select(func.count()).select_from(PayoutRecord).where(
         PayoutRecord.confirmed_cny.is_(None)
     )
-    if store_id:
-        unconfirmed_payouts_stmt = unconfirmed_payouts_stmt.where(PayoutRecord.store_id == store_id)
+    if store_ids is not None:
+        unconfirmed_payouts_stmt = unconfirmed_payouts_stmt.where(PayoutRecord.store_id.in_(store_ids))
     unconfirmed_payouts = db.scalar(unconfirmed_payouts_stmt) or 0
 
     failed_days_stmt = select(func.count()).select_from(SyncDayState).where(
         SyncDayState.status == SyncDayStatus.failed
     )
-    if store_id:
-        failed_days_stmt = failed_days_stmt.where(SyncDayState.store_id == store_id)
+    if store_ids is not None:
+        failed_days_stmt = failed_days_stmt.where(SyncDayState.store_id.in_(store_ids))
     failed_days = db.scalar(failed_days_stmt) or 0
 
     warn_cutoff = utcnow() + timedelta(days=get_settings().api_key_expiry_warn_days)
     expiring_stores_stmt = select(Store).where(Store.api_key_expires_at.is_not(None))
-    if store_id:
-        expiring_stores_stmt = expiring_stores_stmt.where(Store.id == store_id)
+    if store_ids is not None:
+        expiring_stores_stmt = expiring_stores_stmt.where(Store.id.in_(store_ids))
     expiring_keys = sum(
         1 for st in db.scalars(expiring_stores_stmt).all()
         if st.api_key_expires_at and as_utc(st.api_key_expires_at) <= warn_cutoff
@@ -228,48 +216,92 @@ def get_dashboard_overview(
         .where(
             Order.delivered_date >= trend_start,
             Order.delivered_date <= trend_end,
-            *([Order.store_id == store_id] if store_id else []),
+            *([Order.store_id.in_(store_ids)] if store_ids is not None else []),
         )
         .group_by(order_month_expr)
     )
     o_trend_map = {m: (Decimal(s or 0), Decimal(p or 0)) for m, s, p in db.execute(o_trend_stmt).all()}
 
-    ledger_month_expr = func.substr(cast(CashLedgerEntry.business_date, String), 1, 7)
-    l_trend_stmt = (
-        select(
-            ledger_month_expr.label("m"),
-            func.coalesce(
-                func.sum(
-                    case(
-                        (CashLedgerEntry.direction == LedgerDirection.outflow, CashLedgerEntry.amount_cny),
-                        else_=-CashLedgerEntry.amount_cny,
-                    )
-                ),
-                Decimal("0"),
-            ),
-        )
-        .where(
-            CashLedgerEntry.business_date >= trend_start,
-            CashLedgerEntry.business_date <= trend_end,
-            CashLedgerEntry.entry_type == LedgerEntryType.operating_expense,
-            *([CashLedgerEntry.store_id == store_id] if store_id else []),
-        )
-        .group_by(ledger_month_expr)
-    )
-    l_trend_map = {m: Decimal(v or 0) for m, v in db.execute(l_trend_stmt).all()}
-
     trend: list[MonthlyTrendPoint] = []
     for m_str in months_list:
         msales, mprofit = o_trend_map.get(m_str, (Decimal("0"), Decimal("0")))
-        m_op_exp = l_trend_map.get(m_str, Decimal("0"))
         trend.append(
             MonthlyTrendPoint(
                 month=m_str,
                 order_sales_cny=dec_str(msales) or "0.00",
                 order_profit_cny=dec_str(mprofit) or "0.00",
-                operating_expense_cny=dec_str(m_op_exp) or "0.00",
+                operating_expense_cny="0.00",
             )
         )
+
+    # 6. Current in-transit estimate (store-scoped, all active in-transit orders)
+    in_transit_stmt = (
+        select(Order)
+        .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
+        .where(OrderProfitSnapshot.lifecycle_stage == LifecycleStage.in_transit)
+    )
+    if store_ids is not None:
+        in_transit_stmt = in_transit_stmt.where(Order.store_id.in_(store_ids))
+    in_transit_orders = db.scalars(in_transit_stmt).all()
+    in_transit_sales = Decimal("0")
+    in_transit_profit = Decimal("0")
+    in_transit_incomplete = 0
+    for o in in_transit_orders:
+        s = o.profit_snapshot
+        if not s:
+            continue
+        if s.gross_sales_cny is not None:
+            in_transit_sales += Decimal(s.gross_sales_cny)
+        if s.net_profit_cny is not None:
+            in_transit_profit += Decimal(s.net_profit_cny)
+        else:
+            in_transit_incomplete += 1
+
+    # 7. Returned / cancelled orders in period_month (by effective axis date)
+    ret_axis = func.coalesce(Order.delivered_date, Order.shipped_date, Order.ordered_date)
+    ret_stmt = (
+        select(Order)
+        .outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
+        .where(
+            ret_axis >= start_d,
+            ret_axis <= end_d,
+            or_(
+                OrderProfitSnapshot.lifecycle_stage == LifecycleStage.cancelled_or_returned,
+                OrderProfitSnapshot.is_returned_after_delivery.is_(True),
+            ),
+        )
+    )
+    if store_ids is not None:
+        ret_stmt = ret_stmt.where(Order.store_id.in_(store_ids))
+    ret_orders = db.scalars(ret_stmt).all()
+    returned_fee = Decimal("0")
+    for o in ret_orders:
+        s = o.profit_snapshot
+        if s and s.platform_fees_cny is not None:
+            returned_fee += Decimal(s.platform_fees_cny)
+
+    # 8. SKU profit top 5 & loss/high-return alert top 5 for period_month
+    sku_rows, _, _ = _compute_sku_economics(
+        db, store_ids=store_ids, date_from=start_d, date_to=end_d, q=None
+    )
+    top_profit_skus = [
+        _to_sku_highlight(r)
+        for r in sorted(
+            (r for r in sku_rows if r.net_profit_cny is not None and Decimal(r.net_profit_cny) > 0),
+            key=lambda r: Decimal(r.net_profit_cny or "0"),
+            reverse=True,
+        )[:5]
+    ]
+    alert_skus = [
+        _to_sku_highlight(r)
+        for r in sorted(
+            (r for r in sku_rows if r.is_loss or r.is_high_return),
+            key=lambda r: (
+                Decimal(r.net_profit_cny) if r.net_profit_cny is not None else Decimal("0"),
+                -Decimal(r.return_rate_pct),
+            ),
+        )[:5]
+    ]
 
     return DashboardOverviewResponse(
         period_month=period_month,
@@ -280,25 +312,53 @@ def get_dashboard_overview(
         order_coverage_pct=order_cov,
         settlement_profit_cny=settlement["settlement_net_profit_cny"],
         settlement_coverage_pct=settlement["order_coverage_pct"],
-        operating_expense_cny=dec_str(op_expense) or "0.00",
+        operating_expense_cny="0.00",
         comprehensive_net_profit_cny=dec_str(comprehensive) if comprehensive is not None else None,
+        net_accrual_cny=settlement["net_accrual_cny"],
+        confirmed_payout_cny=settlement["confirmed_payout_cny"],
+        fx_payout_diff_cny=settlement["fx_payout_diff_cny"],
+        in_transit_count=len(in_transit_orders),
+        in_transit_sales_cny=dec_str(q_money(in_transit_sales)) or "0.00",
+        in_transit_profit_cny=dec_str(q_money(in_transit_profit)) or "0.00",
+        in_transit_incomplete_count=in_transit_incomplete,
+        returned_count=len(ret_orders),
+        returned_fee_cny=dec_str(q_money(returned_fee)) or "0.00",
+        top_profit_skus=top_profit_skus,
+        alert_skus=alert_skus,
         exceptions=exceptions,
         trend=trend,
     )
 
 
-@router.get("/sku-economics", response_model=SkuEconomicsResponse)
-def get_sku_economics(
-    store_id: str | None = Query(default=None),
-    date_from: date | None = Query(default=None),
-    date_to: date | None = Query(default=None),
-    q: str | None = Query(default=None),
-    _actor: Actor = Depends(get_current_actor),
-    db: Session = Depends(get_db),
-) -> SkuEconomicsResponse:
+def _to_sku_highlight(r: SkuEconomicsRow) -> DashboardSkuHighlightItem:
+    return DashboardSkuHighlightItem(
+        store_id=r.store_id,
+        store_name=r.store_name,
+        sku=r.sku,
+        product_name=r.product_name,
+        order_count=r.order_count,
+        units_sold=r.units_sold,
+        returned_count=r.returned_count,
+        return_rate_pct=r.return_rate_pct,
+        sales_cny=r.sales_cny,
+        net_profit_cny=r.net_profit_cny,
+        margin_pct=r.margin_pct,
+        is_loss=r.is_loss,
+        is_high_return=r.is_high_return,
+    )
+
+
+def _compute_sku_economics(
+    db: Session,
+    *,
+    store_ids: list[str] | None,
+    date_from: date | None,
+    date_to: date | None,
+    q: str | None,
+) -> tuple[list[SkuEconomicsRow], int, int]:
     stmt = select(Order).outerjoin(OrderProfitSnapshot, OrderProfitSnapshot.order_id == Order.id)
-    if store_id:
-        stmt = stmt.where(Order.store_id == store_id)
+    if store_ids is not None:
+        stmt = stmt.where(Order.store_id.in_(store_ids))
     if date_from:
         stmt = stmt.where(Order.ordered_date >= date_from)
     if date_to:
@@ -406,6 +466,22 @@ def get_sku_economics(
         )
 
     rows.sort(key=lambda r: (not r.is_loss, -(float(r.sales_cny) if r.sales_cny else 0)))
+    return rows, loss_cnt, high_ret_cnt
+
+
+@router.get("/sku-economics", response_model=SkuEconomicsResponse)
+def get_sku_economics(
+    store_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    q: str | None = Query(default=None),
+    actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> SkuEconomicsResponse:
+    store_ids = resolve_store_scope(actor, store_id)
+    rows, loss_cnt, high_ret_cnt = _compute_sku_economics(
+        db, store_ids=store_ids, date_from=date_from, date_to=date_to, q=q
+    )
     return SkuEconomicsResponse(
         items=rows,
         total_skus=len(rows),
