@@ -59,3 +59,15 @@
 .lotmi-enter {
   animation: lotmiFadeUp 0.18s ease-out;
 }
+
+.lotmi-enter-slow {
+  animation: lotmiFadeUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lotmi-auth-canvas {
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(720px circle at 50% 0%, rgba(24, 24, 27, 0.045), transparent 65%),
+    radial-gradient(rgba(24, 24, 27, 0.08) 1px, transparent 1px);
+  background-size: auto, 24px 24px;
+}

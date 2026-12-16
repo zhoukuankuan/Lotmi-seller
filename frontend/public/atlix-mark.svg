@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" fill="none" role="img" aria-label="Atlix">
+  <defs>
+    <linearGradient id="atlix-mark-bg" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect width="36" height="36" rx="8" fill="url(#atlix-mark-bg)"/>
+  <rect x="0.5" y="0.5" width="35" height="35" rx="7.5" stroke="#FFFFFF" stroke-opacity="0.16"/>
+  <path d="M18 7.5L9 28.5H13.6L18 17.8L22.4 28.5H27L18 7.5Z" fill="#FFFFFF"/>
+  <rect x="15.5" y="23" width="5" height="2.8" rx="1.4" fill="#93C5FD"/>
+</svg>
