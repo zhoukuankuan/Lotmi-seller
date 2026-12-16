@@ -1,21 +1,21 @@
-import io
 from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from openpyxl import Workbook
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
 from app.core.database import get_db
 from app.core.decimal_utils import dec_str
+from app.core.excel_utils import build_download_headers
 from app.core.exceptions import AppError
 from app.modules.auth.deps import Actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
 from app.modules.stores.models import Store
 
+from .export import build_ledger_export_filename, build_ledger_workbook
 from .models import CashLedgerEntry, LedgerDirection, LedgerEntryType
 from .schemas import (
     LedgerCreateRequest,
@@ -362,34 +362,29 @@ def export_ledger_excel(
         date_to=date_to,
         q=q,
     )
-    rows = db.scalars(filtered.order_by(CashLedgerEntry.business_date.desc())).all()
+    rows = list(
+        db.scalars(
+            filtered.order_by(CashLedgerEntry.business_date.desc(), CashLedgerEntry.created_at.desc())
+        ).all()
+    )
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    if store_id:
+        store_label = store_names.get(store_id, store_id)
+    elif store_ids is not None:
+        store_label = "全部授权店铺"
+    else:
+        store_label = "全部店铺"
 
-    wb = Workbook()
-    ws = wb.active
-    assert ws is not None
-    ws.title = "资金账本流水"
-    ws.append(["业务日期", "店铺", "方向", "账务性质", "分类", "金额(CNY)", "订单号", "采购单号", "采购平台", "状态", "备注", "登记人"])
-    for e in rows:
-        ws.append([
-            e.business_date.isoformat(),
-            store_names.get(e.store_id, "—") if e.store_id else "—",
-            "收入" if e.direction == LedgerDirection.inflow else "支出",
-            e.entry_type.value,
-            e.category,
-            float(_signed(e)),
-            e.order_ref or "",
-            e.purchase_ref or "",
-            e.vendor_platform or "",
-            "已冲销" if e.is_reversed else ("冲销凭证" if e.reversed_entry_id else "有效"),
-            e.note or "",
-            e.created_by,
-        ])
-
-    buf = io.BytesIO()
-    wb.save(buf)
+    content = build_ledger_workbook(
+        rows,
+        store_names=store_names,
+        store_label=store_label,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    filename_zh, fallback_ascii = build_ledger_export_filename(store_label, date_from, date_to)
     return Response(
-        content=buf.getvalue(),
+        content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": "attachment; filename=lotmi_cash_ledger.xlsx"},
+        headers=build_download_headers(filename_zh, fallback_ascii),
     )

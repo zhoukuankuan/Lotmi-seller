@@ -31,9 +31,19 @@ const ADMIN_ROLES: UserRole[] = ['admin'];
 export const ROUTE_ALLOWED_ROLES: Record<string, UserRole[]> = {
   '/dashboard': ALL_ROLES,
   '/sku-economics': ALL_ROLES,
+  '/profit-guard': OPS_ROLES,
+  '/datascreen': ALL_ROLES,
   '/orders': ALL_ROLES,
   '/settlement': FIN_READ_ROLES,
   '/ledger': FIN_READ_ROLES,
+  '/pricing': OPS_ROLES,
+  '/promotions': OPS_ROLES,
+  '/advertising': OPS_ROLES,
+  '/products': OPS_ROLES,
+  '/selection': OPS_ROLES,
+  '/listing': OPS_ROLES,
+  '/ai': OPS_ROLES,
+  '/extensions': OPS_ROLES,
   '/costs': FIN_READ_ROLES,
   '/rates': FIN_READ_ROLES,
   '/fee-rules': FIN_READ_ROLES,
@@ -52,6 +62,7 @@ export interface RolePermissions {
   canMutateFeeRules: boolean;
   canManageGlobalFeeRules: boolean;
   canMutateRates: boolean;
+  canUsePricing: boolean;
   canManageStores: boolean;
   canTriggerSync: boolean;
   canManageUsers: boolean;
@@ -85,6 +96,7 @@ export function getPermissions(role?: UserRole): RolePermissions {
     canMutateFeeRules: isOps,
     canManageGlobalFeeRules: isAdmin,
     canMutateRates: isOps,
+    canUsePricing: isOps,
     canManageStores: isOps,
     canTriggerSync: isOps,
     canManageUsers: isAdmin,

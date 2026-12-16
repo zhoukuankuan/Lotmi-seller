@@ -36,3 +36,4 @@ class SyncDayStateResponse(BaseModel):
     status: SyncDayStatus
     error_message: str | None
     updated_at: datetime
+

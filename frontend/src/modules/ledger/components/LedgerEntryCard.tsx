@@ -77,7 +77,14 @@ export function LedgerEntryCard({
   return (
     <Card className="p-5">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-foreground">快速记账</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-[13px] font-semibold text-foreground">快速记账</span>
+          <span className="text-xs text-muted-foreground">
+            {direction === 'outflow'
+              ? '采购费用归入采购货款，其余归入运营支出'
+              : '用于登记备用金拨入、报销到账或退款返还'}
+          </span>
+        </div>
         <Tabs
           value={direction}
           onChange={(d) => {

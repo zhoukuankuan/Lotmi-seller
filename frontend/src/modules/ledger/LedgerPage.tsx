@@ -1,51 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ColumnDef } from '@tanstack/react-table';
-import { DatePicker, Popconfirm, Select as AntSelect } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
-import { ChevronUp, Download, Pencil, Plus, RotateCcw, Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import dayjs from 'dayjs';
+import { ChevronUp, Download, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
-import type { components } from '@/shared/api/schema';
 import { useStores } from '@/shared/hooks/useStores';
 import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
-import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
-import { Card, StatCard } from '@/shared/ui/Card';
+import { Card } from '@/shared/ui/Card';
 import { DataTable } from '@/shared/ui/DataTable';
-import { Input } from '@/shared/ui/Fields';
 import { NoticeBanner, PageLayout } from '@/shared/ui/PageLayout';
 import { formatMoney } from '@/shared/utils/cn';
 import { LedgerEditModal } from './components/LedgerEditModal';
-import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
-  LedgerEntryCard,
-  PURCHASE_CATEGORY,
-} from './components/LedgerEntryCard';
-
-type LedgerRow = components['schemas']['LedgerEntryResponse'];
-const { RangePicker } = DatePicker;
-
-const DATE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
-  { label: '近 7 天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-  { label: '近 30 天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-  { label: '本月', value: [dayjs().startOf('month'), dayjs()] },
-  {
-    label: '上月',
-    value: [
-      dayjs().subtract(1, 'month').startOf('month'),
-      dayjs().subtract(1, 'month').endOf('month'),
-    ],
-  },
-];
-
-const TYPE_META: Record<string, { label: string; tone: 'amber' | 'neutral' | 'emerald' | 'blue' }> = {
-  operating_expense: { label: '运营支出(入P&L)', tone: 'amber' },
-  purchase_payment: { label: '采购货款(不重扣)', tone: 'neutral' },
-  reserve_transfer: { label: '备用金', tone: 'blue' },
-  other_income: { label: '其他收入', tone: 'emerald' },
-};
+import { LedgerEntryCard, PURCHASE_CATEGORY } from './components/LedgerEntryCard';
+import { LedgerSummaryCard } from './components/LedgerSummaryCard';
+import { buildLedgerColumns, LedgerFilterBar, type LedgerRow } from './components/LedgerTableParts';
 
 export function LedgerPage() {
   const { user, permissions } = useAuth();
@@ -102,11 +71,13 @@ export function LedgerPage() {
   const ledgerQuery = useQuery({
     queryKey: ['ledger', filterStore, filterDirection, filterCategory, dateFrom, dateTo, q, page],
     queryFn: async () => {
+      const resolvedDir =
+        filterDirection === 'inflow' || filterDirection === 'outflow' ? filterDirection : undefined;
       const { data, error } = await apiClient.GET('/api/ledger', {
         params: {
           query: {
             store_id: filterStore || undefined,
-            direction: (filterDirection || undefined) as any,
+            direction: resolvedDir,
             category: filterCategory || undefined,
             date_from: dateFrom || undefined,
             date_to: dateTo || undefined,
@@ -210,97 +181,28 @@ export function LedgerPage() {
     return qs ? `/api/ledger/export.xlsx?${qs}` : '/api/ledger/export.xlsx';
   }, [filterStore, filterDirection, filterCategory, dateFrom, dateTo, q]);
 
-  const columns = useMemo<ColumnDef<LedgerRow>[]>(
-    () => [
-      {
-        header: '业务日期',
-        cell: ({ row }) => (
-          <div>
-            <div className="font-mono-num text-[13px] font-medium text-foreground">{row.original.business_date}</div>
-            <div className="text-xs text-muted-foreground">{row.original.created_by}</div>
-          </div>
-        ),
-      },
-      { header: '店铺 / 归属', accessorKey: 'store_name' },
-      {
-        header: '收支分类与凭证信息',
-        cell: ({ row }) => {
-          const r = row.original;
-          const meta = TYPE_META[r.entry_type] ?? { label: r.entry_type, tone: 'neutral' as const };
-          const extras = [
-            r.order_ref ? `订单: ${r.order_ref}` : '',
-            r.vendor_platform ? `平台: ${r.vendor_platform}` : '',
-            r.purchase_ref ? `采购单: ${r.purchase_ref}` : '',
-            r.note || '',
-          ].filter(Boolean);
-          return (
-            <div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-foreground">{r.category}</span>
-                <Badge tone={meta.tone}>{meta.label}</Badge>
-                {r.is_reversed ? <Badge tone="rose">已冲销</Badge> : null}
-              </div>
-              {extras.length > 0 ? <div className="mt-0.5 text-xs text-muted-foreground">{extras.join(' · ')}</div> : null}
-            </div>
-          );
-        },
-      },
-      {
-        header: () => <div className="text-right">金额 (CNY)</div>,
-        id: 'amt',
-        cell: ({ row }) => {
-          const isIn = row.original.direction === 'inflow';
-          return (
-            <div className={`text-right font-mono-num font-semibold ${isIn ? 'text-emerald-700' : 'text-foreground'}`}>
-              {isIn ? '+' : ''}
-              {formatMoney(row.original.signed_amount_cny)}
-            </div>
-          );
-        },
-      },
-      {
-        header: () => <div className="text-right">操作</div>,
-        id: 'actions',
-        cell: ({ row }) =>
-          canWrite && !row.original.is_reversed && !row.original.reversed_entry_id ? (
-            <div className="flex items-center justify-end gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  const r = row.original;
-                  setEditingRow(r);
-                  setEditDate(r.business_date);
-                  setEditCategory(r.category);
-                  setEditAmount(r.amount_cny);
-                  setEditOrderRef(r.order_ref || '');
-                  setEditPlatform(r.vendor_platform || '');
-                  setEditPurchaseRef(r.purchase_ref || '');
-                  setEditNote(r.note || '');
-                }}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                编辑
-              </Button>
-              <Popconfirm
-                title="确认冲销这笔流水？"
-                description="冲销不会物理删除原记录，而是生成一笔等额反向审计凭证。"
-                onConfirm={() => reverseMutation.mutate(row.original.id)}
-              >
-                <Button variant="ghost" size="sm">
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  冲销
-                </Button>
-              </Popconfirm>
-            </div>
-          ) : null,
-      },
-    ],
-    [canWrite, reverseMutation],
+  const handleOpenEdit = useCallback((r: LedgerRow) => {
+    setEditingRow(r);
+    setEditDate(r.business_date);
+    setEditCategory(r.category);
+    setEditAmount(r.amount_cny);
+    setEditOrderRef(r.order_ref || '');
+    setEditPlatform(r.vendor_platform || '');
+    setEditPurchaseRef(r.purchase_ref || '');
+    setEditNote(r.note || '');
+  }, []);
+
+  const handleReverse = useCallback(
+    (id: string) => {
+      reverseMutation.mutate(id);
+    },
+    [reverseMutation],
   );
 
-  const s = ledgerQuery.data?.summary;
-  const rangeVal: [Dayjs, Dayjs] | null = dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null;
+  const columns = useMemo(
+    () => buildLedgerColumns({ canWrite, onEdit: handleOpenEdit, onReverse: handleReverse }),
+    [canWrite, handleOpenEdit, handleReverse],
+  );
 
   return (
     <PageLayout
@@ -330,13 +232,7 @@ export function LedgerPage() {
     >
       {receipt ? <NoticeBanner tone={receipt.tone}>{receipt.text}</NoticeBanner> : null}
 
-      {/* Layer 1: Balance First */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="资金余额" value={formatMoney(s?.net_balance_cny)} prominent />
-        <StatCard label="备用金拨入" value={formatMoney(s?.reserve_inflow_cny)} tone="emerald" />
-        <StatCard label="日常支出" value={formatMoney(s?.operating_expense_cny)} tone="amber" />
-        <StatCard label="采购货款" value={formatMoney(s?.purchase_payment_cny)} />
-      </div>
+      <LedgerSummaryCard summary={ledgerQuery.data?.summary} total={ledgerQuery.data?.total ?? 0} />
 
       {canWrite && entryExpanded ? (
         <LedgerEntryCard
@@ -369,77 +265,18 @@ export function LedgerPage() {
         />
       ) : null}
 
-      {/* Layer 2 & 3: Unified Toolbar + Embedded Table */}
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-48">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-8"
-                placeholder="搜分类 / 备注 / 单号"
-                value={q}
-                onChange={(e) => set({ q: e.target.value })}
-              />
-            </div>
-            <AntSelect
-              showSearch
-              placeholder="全部店铺"
-              value={filterStore}
-              onChange={(v) => set({ ledger_store_id: v || null })}
-              style={{ width: 144 }}
-              optionFilterProp="label"
-              options={[{ value: '', label: '全部店铺' }, ...stores.map((st) => ({ value: st.id, label: st.name }))]}
-            />
-            <AntSelect
-              placeholder="全部方向"
-              value={filterDirection}
-              onChange={(v) => set({ direction: v || null })}
-              style={{ width: 112 }}
-              options={[
-                { value: '', label: '全部方向' },
-                { value: 'outflow', label: '支出' },
-                { value: 'inflow', label: '收入/拨入' },
-              ]}
-            />
-            <AntSelect
-              showSearch
-              placeholder="全部分类"
-              value={filterCategory}
-              onChange={(v) => set({ category: v || null })}
-              style={{ width: 144 }}
-              optionFilterProp="label"
-              options={[
-                { value: '', label: '全部分类' },
-                { label: '支出分类', options: EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c })) },
-                { label: '收入分类', options: INCOME_CATEGORIES.map((c) => ({ value: c, label: c })) },
-              ]}
-            />
-            <RangePicker
-              presets={DATE_PRESETS}
-              value={rangeVal}
-              style={{ width: 224 }}
-              placeholder={['开始日期', '结束日期']}
-              onChange={(vals) => {
-                if (!vals || !vals[0] || !vals[1]) set({ date_from: null, date_to: null });
-                else set({ date_from: vals[0].format('YYYY-MM-DD'), date_to: vals[1].format('YYYY-MM-DD') });
-              }}
-            />
-          </div>
-
-          {hasFilters ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                set({ ledger_store_id: null, direction: null, category: null, date_from: null, date_to: null, q: null })
-              }
-            >
-              <X className="h-3.5 w-3.5" />
-              重置
-            </Button>
-          ) : null}
-        </div>
+        <LedgerFilterBar
+          q={q}
+          filterStore={filterStore}
+          filterDirection={filterDirection}
+          filterCategory={filterCategory}
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          hasFilters={hasFilters}
+          stores={stores}
+          onSetFilters={set}
+        />
 
         <DataTable
           embedded

@@ -4083,6 +4083,615 @@
         }
       }
     },
+    "/api/pricing/defaults": {
+      "get": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Get Pricing Defaults",
+        "operationId": "get_pricing_defaults_api_pricing_defaults_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingDefaultsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/skus": {
+      "get": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Get Pricing Skus",
+        "operationId": "get_pricing_skus_api_pricing_skus_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PricingSkuOption"
+                  },
+                  "title": "Response Get Pricing Skus Api Pricing Skus Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/sku-context": {
+      "get": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Get Pricing Sku Context",
+        "operationId": "get_pricing_sku_context_api_pricing_sku_context_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sku"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkuBenchmarkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/calculate": {
+      "post": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Calculate Pricing Endpoint",
+        "operationId": "calculate_pricing_endpoint_api_pricing_calculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PricingCalculateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingCalculateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/tariffs": {
+      "get": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "List Tariffs",
+        "operationId": "list_tariffs_api_pricing_tariffs_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "tier_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tier Key"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Active Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TariffResponse"
+                  },
+                  "title": "Response List Tariffs Api Pricing Tariffs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Create Tariff",
+        "operationId": "create_tariff_api_pricing_tariffs_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TariffCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TariffResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/tariffs/{tariff_id}": {
+      "put": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Update Tariff",
+        "operationId": "update_tariff_api_pricing_tariffs__tariff_id__put",
+        "parameters": [
+          {
+            "name": "tariff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tariff Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TariffUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TariffResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Delete Tariff",
+        "operationId": "delete_tariff_api_pricing_tariffs__tariff_id__delete",
+        "parameters": [
+          {
+            "name": "tariff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tariff Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Tariff Api Pricing Tariffs  Tariff Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/tariffs/reset-defaults": {
+      "post": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Reset Default Tariffs",
+        "operationId": "reset_default_tariffs_api_pricing_tariffs_reset_defaults_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Reset Default Tariffs Api Pricing Tariffs Reset Defaults Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/scenarios": {
+      "get": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "List Scenarios",
+        "operationId": "list_scenarios_api_pricing_scenarios_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_PricingScenarioResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Create Scenario",
+        "operationId": "create_scenario_api_pricing_scenarios_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PricingScenarioCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingScenarioResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pricing/scenarios/{scenario_id}": {
+      "delete": {
+        "tags": [
+          "pricing"
+        ],
+        "summary": "Delete Scenario",
+        "operationId": "delete_scenario_api_pricing_scenarios__scenario_id__delete",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scenario Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Scenario Api Pricing Scenarios  Scenario Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/{full_path}": {
       "get": {
         "summary": "Spa Fallback",
@@ -4412,6 +5021,77 @@
           "file"
         ],
         "title": "Body_upload_delivery_evidence_api_sync_stores__store_id__delivery_evidence_post"
+      },
+      "CandidateChannelItem": {
+        "properties": {
+          "tariff_id": {
+            "type": "string",
+            "title": "Tariff Id"
+          },
+          "provider_name": {
+            "type": "string",
+            "title": "Provider Name"
+          },
+          "tier_key": {
+            "type": "string",
+            "title": "Tier Key"
+          },
+          "tier_label": {
+            "type": "string",
+            "title": "Tier Label"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "transport_type": {
+            "type": "string",
+            "title": "Transport Type"
+          },
+          "delivery_days": {
+            "type": "string",
+            "title": "Delivery Days"
+          },
+          "shipping_cny": {
+            "type": "string",
+            "title": "Shipping Cny"
+          },
+          "chargeable_weight_kg": {
+            "type": "string",
+            "title": "Chargeable Weight Kg"
+          },
+          "weight_basis": {
+            "type": "string",
+            "title": "Weight Basis"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "is_selected": {
+            "type": "boolean",
+            "title": "Is Selected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tariff_id",
+          "provider_name",
+          "tier_key",
+          "tier_label",
+          "name",
+          "transport_type",
+          "delivery_days",
+          "shipping_cny",
+          "chargeable_weight_kg",
+          "weight_basis",
+          "warnings",
+          "is_selected"
+        ],
+        "title": "CandidateChannelItem"
       },
       "CbrSyncRequest": {
         "properties": {
@@ -6867,6 +7547,37 @@
         ],
         "title": "PaginatedResponse[LoginLogResponse]"
       },
+      "PaginatedResponse_PricingScenarioResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PricingScenarioResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PaginatedResponse[PricingScenarioResponse]"
+      },
       "PaginatedResponse_RateResponse_": {
         "properties": {
           "items": {
@@ -7458,6 +8169,1225 @@
         ],
         "title": "PlatformAccrualSummary"
       },
+      "PricingCalculateRequest": {
+        "properties": {
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "input_mode": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "reverse"
+            ],
+            "title": "Input Mode",
+            "default": "forward"
+          },
+          "price_currency": {
+            "type": "string",
+            "enum": [
+              "RUB",
+              "CNY"
+            ],
+            "title": "Price Currency",
+            "default": "RUB"
+          },
+          "selling_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selling Price"
+          },
+          "target_net_margin_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 85.0,
+                "minimum": -50.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Net Margin Pct"
+          },
+          "purchase_cost_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Purchase Cost Cny"
+          },
+          "sticker_fee_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Sticker Fee Cny",
+            "default": "0"
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Exchange Rate"
+          },
+          "actual_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 200.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Actual Weight Kg"
+          },
+          "length_cm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Cm"
+          },
+          "width_cm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Cm"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "tariff_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tariff Id"
+          },
+          "provider_name": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Provider Name",
+            "default": "Auto"
+          },
+          "tier_key": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Tier Key",
+            "default": "Auto"
+          },
+          "transport_type": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Transport Type",
+            "default": "Auto"
+          },
+          "commission_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 80.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Commission Pct",
+            "default": "14"
+          },
+          "return_rate_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 80.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Return Rate Pct",
+            "default": "0"
+          },
+          "acquiring_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 30.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Acquiring Pct",
+            "default": "1.5"
+          },
+          "electronic_service_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 30.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Electronic Service Pct",
+            "default": "2"
+          },
+          "electronic_service_min_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Electronic Service Min Rub",
+            "default": "15"
+          },
+          "electronic_service_max_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Electronic Service Max Rub",
+            "default": "200"
+          },
+          "contract_conclusion_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 30.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Contract Conclusion Pct",
+            "default": "0.33"
+          },
+          "withdrawal_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 30.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Withdrawal Pct",
+            "default": "1.2"
+          },
+          "ad_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 80.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Ad Pct",
+            "default": "0"
+          },
+          "promo_discount_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 95.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Promo Discount Pct",
+            "default": "0"
+          },
+          "include_import_vat": {
+            "type": "boolean",
+            "title": "Include Import Vat",
+            "default": true
+          },
+          "import_vat_pct": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 50.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Import Vat Pct",
+            "default": "22"
+          }
+        },
+        "type": "object",
+        "required": [
+          "purchase_cost_cny",
+          "exchange_rate",
+          "actual_weight_kg"
+        ],
+        "title": "PricingCalculateRequest"
+      },
+      "PricingCalculateResponse": {
+        "properties": {
+          "input_mode": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "reverse"
+            ],
+            "title": "Input Mode"
+          },
+          "selling_price_rub": {
+            "type": "string",
+            "title": "Selling Price Rub"
+          },
+          "selling_price_cny": {
+            "type": "string",
+            "title": "Selling Price Cny"
+          },
+          "exchange_rate": {
+            "type": "string",
+            "title": "Exchange Rate"
+          },
+          "selected_tariff": {
+            "$ref": "#/components/schemas/TariffResponse"
+          },
+          "candidate_channels": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateChannelItem"
+            },
+            "type": "array",
+            "title": "Candidate Channels"
+          },
+          "actual_weight_kg": {
+            "type": "string",
+            "title": "Actual Weight Kg"
+          },
+          "volume_cm3": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Cm3"
+          },
+          "side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side Sum Cm"
+          },
+          "longest_side_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Side Cm"
+          },
+          "volumetric_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volumetric Weight Kg"
+          },
+          "chargeable_weight_kg": {
+            "type": "string",
+            "title": "Chargeable Weight Kg"
+          },
+          "weight_basis": {
+            "type": "string",
+            "enum": [
+              "actual",
+              "volumetric"
+            ],
+            "title": "Weight Basis"
+          },
+          "volumetric_rule_applied": {
+            "type": "boolean",
+            "title": "Volumetric Rule Applied"
+          },
+          "shipping_cny": {
+            "type": "string",
+            "title": "Shipping Cny"
+          },
+          "shipping_rub": {
+            "type": "string",
+            "title": "Shipping Rub"
+          },
+          "purchase_cost_cny": {
+            "type": "string",
+            "title": "Purchase Cost Cny"
+          },
+          "sticker_fee_cny": {
+            "type": "string",
+            "title": "Sticker Fee Cny"
+          },
+          "platform_fees_rub": {
+            "type": "string",
+            "title": "Platform Fees Rub"
+          },
+          "platform_fees_cny": {
+            "type": "string",
+            "title": "Platform Fees Cny"
+          },
+          "include_import_vat": {
+            "type": "boolean",
+            "title": "Include Import Vat"
+          },
+          "import_vat_pct": {
+            "type": "string",
+            "title": "Import Vat Pct"
+          },
+          "vat_rub": {
+            "type": "string",
+            "title": "Vat Rub"
+          },
+          "vat_cny": {
+            "type": "string",
+            "title": "Vat Cny"
+          },
+          "total_fixed_cost_cny": {
+            "type": "string",
+            "title": "Total Fixed Cost Cny"
+          },
+          "ad_cost_rub": {
+            "type": "string",
+            "title": "Ad Cost Rub"
+          },
+          "ad_cost_cny": {
+            "type": "string",
+            "title": "Ad Cost Cny"
+          },
+          "pre_ad_profit_rub": {
+            "type": "string",
+            "title": "Pre Ad Profit Rub"
+          },
+          "pre_ad_profit_cny": {
+            "type": "string",
+            "title": "Pre Ad Profit Cny"
+          },
+          "pre_ad_margin_pct": {
+            "type": "string",
+            "title": "Pre Ad Margin Pct"
+          },
+          "net_profit_rub": {
+            "type": "string",
+            "title": "Net Profit Rub"
+          },
+          "net_profit_cny": {
+            "type": "string",
+            "title": "Net Profit Cny"
+          },
+          "net_margin_pct": {
+            "type": "string",
+            "title": "Net Margin Pct"
+          },
+          "break_even_roi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Roi"
+          },
+          "break_even_price_rub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Price Rub"
+          },
+          "break_even_price_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Price Cny"
+          },
+          "risk_level": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "thin",
+              "loss"
+            ],
+            "title": "Risk Level"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "cliff_tips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cliff Tips",
+            "default": []
+          },
+          "cost_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/PricingCostLine"
+            },
+            "type": "array",
+            "title": "Cost Breakdown"
+          },
+          "promo_analysis": {
+            "$ref": "#/components/schemas/PromoAnalysis"
+          },
+          "sku_benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkuBenchmarkResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin_delta_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Delta Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "input_mode",
+          "selling_price_rub",
+          "selling_price_cny",
+          "exchange_rate",
+          "selected_tariff",
+          "candidate_channels",
+          "actual_weight_kg",
+          "volume_cm3",
+          "side_sum_cm",
+          "longest_side_cm",
+          "volumetric_weight_kg",
+          "chargeable_weight_kg",
+          "weight_basis",
+          "volumetric_rule_applied",
+          "shipping_cny",
+          "shipping_rub",
+          "purchase_cost_cny",
+          "sticker_fee_cny",
+          "platform_fees_rub",
+          "platform_fees_cny",
+          "include_import_vat",
+          "import_vat_pct",
+          "vat_rub",
+          "vat_cny",
+          "total_fixed_cost_cny",
+          "ad_cost_rub",
+          "ad_cost_cny",
+          "pre_ad_profit_rub",
+          "pre_ad_profit_cny",
+          "pre_ad_margin_pct",
+          "net_profit_rub",
+          "net_profit_cny",
+          "net_margin_pct",
+          "break_even_roi",
+          "break_even_price_rub",
+          "break_even_price_cny",
+          "risk_level",
+          "warnings",
+          "cost_breakdown",
+          "promo_analysis"
+        ],
+        "title": "PricingCalculateResponse"
+      },
+      "PricingCostLine": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "amount_rub": {
+            "type": "string",
+            "title": "Amount Rub"
+          },
+          "amount_cny": {
+            "type": "string",
+            "title": "Amount Cny"
+          },
+          "pct_of_price": {
+            "type": "string",
+            "title": "Pct Of Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "amount_rub",
+          "amount_cny",
+          "pct_of_price"
+        ],
+        "title": "PricingCostLine"
+      },
+      "PricingDefaultsResponse": {
+        "properties": {
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate"
+          },
+          "exchange_rate_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate Date"
+          },
+          "exchange_rate_purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate Purpose"
+          },
+          "exchange_rate_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate Source"
+          },
+          "commission_pct": {
+            "type": "string",
+            "title": "Commission Pct"
+          },
+          "return_rate_pct": {
+            "type": "string",
+            "title": "Return Rate Pct"
+          },
+          "acquiring_pct": {
+            "type": "string",
+            "title": "Acquiring Pct"
+          },
+          "electronic_service_pct": {
+            "type": "string",
+            "title": "Electronic Service Pct"
+          },
+          "electronic_service_min_rub": {
+            "type": "string",
+            "title": "Electronic Service Min Rub"
+          },
+          "electronic_service_max_rub": {
+            "type": "string",
+            "title": "Electronic Service Max Rub"
+          },
+          "contract_conclusion_pct": {
+            "type": "string",
+            "title": "Contract Conclusion Pct"
+          },
+          "withdrawal_pct": {
+            "type": "string",
+            "title": "Withdrawal Pct"
+          },
+          "ad_pct": {
+            "type": "string",
+            "title": "Ad Pct"
+          },
+          "promo_discount_pct": {
+            "type": "string",
+            "title": "Promo Discount Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "exchange_rate",
+          "exchange_rate_date",
+          "exchange_rate_purpose",
+          "exchange_rate_source",
+          "commission_pct",
+          "return_rate_pct",
+          "acquiring_pct",
+          "electronic_service_pct",
+          "electronic_service_min_rub",
+          "electronic_service_max_rub",
+          "contract_conclusion_pct",
+          "withdrawal_pct",
+          "ad_pct",
+          "promo_discount_pct"
+        ],
+        "title": "PricingDefaultsResponse"
+      },
+      "PricingScenarioCreateRequest": {
+        "properties": {
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "product_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Product Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "calculation": {
+            "$ref": "#/components/schemas/PricingCalculateRequest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_name",
+          "calculation"
+        ],
+        "title": "PricingScenarioCreateRequest"
+      },
+      "PricingScenarioResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          },
+          "store_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Name"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "tariff_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tariff Id"
+          },
+          "tariff_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tariff Name"
+          },
+          "input_mode": {
+            "type": "string",
+            "title": "Input Mode"
+          },
+          "price_currency": {
+            "type": "string",
+            "title": "Price Currency"
+          },
+          "selling_price_rub": {
+            "type": "string",
+            "title": "Selling Price Rub"
+          },
+          "selling_price_cny": {
+            "type": "string",
+            "title": "Selling Price Cny"
+          },
+          "purchase_cost_cny": {
+            "type": "string",
+            "title": "Purchase Cost Cny"
+          },
+          "sticker_fee_cny": {
+            "type": "string",
+            "title": "Sticker Fee Cny"
+          },
+          "exchange_rate": {
+            "type": "string",
+            "title": "Exchange Rate"
+          },
+          "actual_weight_kg": {
+            "type": "string",
+            "title": "Actual Weight Kg"
+          },
+          "length_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Cm"
+          },
+          "width_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Cm"
+          },
+          "height_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Cm"
+          },
+          "commission_pct": {
+            "type": "string",
+            "title": "Commission Pct"
+          },
+          "return_rate_pct": {
+            "type": "string",
+            "title": "Return Rate Pct"
+          },
+          "acquiring_pct": {
+            "type": "string",
+            "title": "Acquiring Pct"
+          },
+          "electronic_service_pct": {
+            "type": "string",
+            "title": "Electronic Service Pct"
+          },
+          "electronic_service_min_rub": {
+            "type": "string",
+            "title": "Electronic Service Min Rub"
+          },
+          "electronic_service_max_rub": {
+            "type": "string",
+            "title": "Electronic Service Max Rub"
+          },
+          "contract_conclusion_pct": {
+            "type": "string",
+            "title": "Contract Conclusion Pct"
+          },
+          "withdrawal_pct": {
+            "type": "string",
+            "title": "Withdrawal Pct"
+          },
+          "ad_pct": {
+            "type": "string",
+            "title": "Ad Pct"
+          },
+          "promo_discount_pct": {
+            "type": "string",
+            "title": "Promo Discount Pct"
+          },
+          "include_import_vat": {
+            "type": "boolean",
+            "title": "Include Import Vat"
+          },
+          "import_vat_pct": {
+            "type": "string",
+            "title": "Import Vat Pct"
+          },
+          "target_net_margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Net Margin Pct"
+          },
+          "computed_logistics_cny": {
+            "type": "string",
+            "title": "Computed Logistics Cny"
+          },
+          "computed_net_profit_cny": {
+            "type": "string",
+            "title": "Computed Net Profit Cny"
+          },
+          "computed_net_margin_pct": {
+            "type": "string",
+            "title": "Computed Net Margin Pct"
+          },
+          "break_even_price_rub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Price Rub"
+          },
+          "risk_level": {
+            "type": "string",
+            "title": "Risk Level"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "result_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingCalculateResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store_id",
+          "store_name",
+          "sku",
+          "product_name",
+          "tariff_id",
+          "tariff_name",
+          "input_mode",
+          "price_currency",
+          "selling_price_rub",
+          "selling_price_cny",
+          "purchase_cost_cny",
+          "sticker_fee_cny",
+          "exchange_rate",
+          "actual_weight_kg",
+          "length_cm",
+          "width_cm",
+          "height_cm",
+          "commission_pct",
+          "return_rate_pct",
+          "acquiring_pct",
+          "electronic_service_pct",
+          "electronic_service_min_rub",
+          "electronic_service_max_rub",
+          "contract_conclusion_pct",
+          "withdrawal_pct",
+          "ad_pct",
+          "promo_discount_pct",
+          "include_import_vat",
+          "import_vat_pct",
+          "target_net_margin_pct",
+          "computed_logistics_cny",
+          "computed_net_profit_cny",
+          "computed_net_margin_pct",
+          "break_even_price_rub",
+          "risk_level",
+          "note",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PricingScenarioResponse"
+      },
+      "PricingSkuOption": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "latest_cost_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Cost Cny"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sku",
+          "product_name",
+          "latest_cost_cny"
+        ],
+        "title": "PricingSkuOption"
+      },
       "ProfileUpdateRequest": {
         "properties": {
           "display_name": {
@@ -7517,6 +9447,54 @@
           "formula"
         ],
         "title": "ProfitBreakdownLine"
+      },
+      "PromoAnalysis": {
+        "properties": {
+          "promo_discount_pct": {
+            "type": "string",
+            "title": "Promo Discount Pct"
+          },
+          "discounted_price_rub": {
+            "type": "string",
+            "title": "Discounted Price Rub"
+          },
+          "discounted_price_cny": {
+            "type": "string",
+            "title": "Discounted Price Cny"
+          },
+          "discounted_net_profit_rub": {
+            "type": "string",
+            "title": "Discounted Net Profit Rub"
+          },
+          "discounted_net_profit_cny": {
+            "type": "string",
+            "title": "Discounted Net Profit Cny"
+          },
+          "discounted_net_margin_pct": {
+            "type": "string",
+            "title": "Discounted Net Margin Pct"
+          },
+          "max_safe_discount_pct": {
+            "type": "string",
+            "title": "Max Safe Discount Pct"
+          },
+          "is_below_floor": {
+            "type": "boolean",
+            "title": "Is Below Floor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "promo_discount_pct",
+          "discounted_price_rub",
+          "discounted_price_cny",
+          "discounted_net_profit_rub",
+          "discounted_net_profit_cny",
+          "discounted_net_margin_pct",
+          "max_safe_discount_pct",
+          "is_below_floor"
+        ],
+        "title": "PromoAnalysis"
       },
       "RateImportResponse": {
         "properties": {
@@ -7872,6 +9850,194 @@
           "display_name"
         ],
         "title": "SetupAdminRequest"
+      },
+      "SkuBenchmarkResponse": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "latest_cost_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Cost Cny"
+          },
+          "cost_effective_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Effective From"
+          },
+          "window_label": {
+            "type": "string",
+            "title": "Window Label"
+          },
+          "window_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Window Start"
+          },
+          "window_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Window End"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "accounted_order_count": {
+            "type": "integer",
+            "title": "Accounted Order Count"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold"
+          },
+          "returned_count": {
+            "type": "integer",
+            "title": "Returned Count"
+          },
+          "return_rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Rate Pct"
+          },
+          "avg_selling_price_rub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Selling Price Rub"
+          },
+          "avg_selling_price_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Selling Price Cny"
+          },
+          "avg_platform_fee_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Platform Fee Cny"
+          },
+          "avg_purchase_cost_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Purchase Cost Cny"
+          },
+          "avg_net_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Net Profit Cny"
+          },
+          "actual_margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Margin Pct"
+          },
+          "actual_commission_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Commission Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "sku",
+          "product_name",
+          "latest_cost_cny",
+          "cost_effective_from",
+          "window_label",
+          "window_start",
+          "window_end",
+          "order_count",
+          "accounted_order_count",
+          "units_sold",
+          "returned_count",
+          "return_rate_pct",
+          "avg_selling_price_rub",
+          "avg_selling_price_cny",
+          "avg_platform_fee_cny",
+          "avg_purchase_cost_cny",
+          "avg_net_profit_cny",
+          "actual_margin_pct",
+          "actual_commission_pct"
+        ],
+        "title": "SkuBenchmarkResponse"
       },
       "SkuCatalogItemResponse": {
         "properties": {
@@ -9305,6 +11471,792 @@
         },
         "type": "object",
         "title": "SyncTriggerRequest"
+      },
+      "TariffCreateRequest": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "provider_name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Provider Name"
+          },
+          "transport_type": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Transport Type"
+          },
+          "tier_key": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Tier Key"
+          },
+          "tier_label": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tier Label"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "delivery_days": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Delivery Days",
+            "default": ""
+          },
+          "base_fee_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base Fee Cny"
+          },
+          "per_gram_fee_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Per Gram Fee Cny"
+          },
+          "min_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Min Weight Kg",
+            "default": "0"
+          },
+          "max_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Max Weight Kg"
+          },
+          "min_goods_value_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Min Goods Value Rub",
+            "default": "0"
+          },
+          "max_goods_value_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Max Goods Value Rub"
+          },
+          "min_goods_value_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Goods Value Cny"
+          },
+          "max_goods_value_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Goods Value Cny"
+          },
+          "max_side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Side Sum Cm"
+          },
+          "max_longest_side_cm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Longest Side Cm"
+          },
+          "max_volume_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Volume Weight Kg"
+          },
+          "volume_divisor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Volume Divisor",
+            "default": "12000"
+          },
+          "volume_threshold_side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Threshold Side Sum Cm"
+          },
+          "weight_rounding_grams": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Rounding Grams"
+          },
+          "is_default_provider": {
+            "type": "boolean",
+            "title": "Is Default Provider",
+            "default": false
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider_name",
+          "transport_type",
+          "tier_key",
+          "tier_label",
+          "name",
+          "base_fee_cny",
+          "per_gram_fee_cny",
+          "max_weight_kg",
+          "max_goods_value_rub"
+        ],
+        "title": "TariffCreateRequest"
+      },
+      "TariffResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "provider_name": {
+            "type": "string",
+            "title": "Provider Name"
+          },
+          "transport_type": {
+            "type": "string",
+            "title": "Transport Type"
+          },
+          "tier_key": {
+            "type": "string",
+            "title": "Tier Key"
+          },
+          "tier_label": {
+            "type": "string",
+            "title": "Tier Label"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "delivery_days": {
+            "type": "string",
+            "title": "Delivery Days"
+          },
+          "base_fee_cny": {
+            "type": "string",
+            "title": "Base Fee Cny"
+          },
+          "per_gram_fee_cny": {
+            "type": "string",
+            "title": "Per Gram Fee Cny"
+          },
+          "min_weight_kg": {
+            "type": "string",
+            "title": "Min Weight Kg"
+          },
+          "max_weight_kg": {
+            "type": "string",
+            "title": "Max Weight Kg"
+          },
+          "min_goods_value_rub": {
+            "type": "string",
+            "title": "Min Goods Value Rub"
+          },
+          "max_goods_value_rub": {
+            "type": "string",
+            "title": "Max Goods Value Rub"
+          },
+          "min_goods_value_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Goods Value Cny"
+          },
+          "max_goods_value_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Goods Value Cny"
+          },
+          "max_side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Side Sum Cm"
+          },
+          "max_longest_side_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Longest Side Cm"
+          },
+          "max_volume_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Volume Weight Kg"
+          },
+          "volume_divisor": {
+            "type": "string",
+            "title": "Volume Divisor"
+          },
+          "volume_threshold_side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Threshold Side Sum Cm"
+          },
+          "weight_rounding_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Rounding Grams"
+          },
+          "is_default_provider": {
+            "type": "boolean",
+            "title": "Is Default Provider"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "provider_name",
+          "transport_type",
+          "tier_key",
+          "tier_label",
+          "name",
+          "delivery_days",
+          "base_fee_cny",
+          "per_gram_fee_cny",
+          "min_weight_kg",
+          "max_weight_kg",
+          "min_goods_value_rub",
+          "max_goods_value_rub",
+          "min_goods_value_cny",
+          "max_goods_value_cny",
+          "max_side_sum_cm",
+          "max_longest_side_cm",
+          "max_volume_weight_kg",
+          "volume_divisor",
+          "volume_threshold_side_sum_cm",
+          "weight_rounding_grams",
+          "is_default_provider",
+          "is_active",
+          "note",
+          "updated_at"
+        ],
+        "title": "TariffResponse"
+      },
+      "TariffUpdateRequest": {
+        "properties": {
+          "provider_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Name"
+          },
+          "transport_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport Type"
+          },
+          "tier_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Key"
+          },
+          "tier_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier Label"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "delivery_days": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Days"
+          },
+          "base_fee_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Fee Cny"
+          },
+          "per_gram_fee_cny": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Gram Fee Cny"
+          },
+          "min_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Weight Kg"
+          },
+          "max_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Weight Kg"
+          },
+          "min_goods_value_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Goods Value Rub"
+          },
+          "max_goods_value_rub": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Goods Value Rub"
+          },
+          "min_goods_value_cny": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Goods Value Cny"
+          },
+          "max_goods_value_cny": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Goods Value Cny"
+          },
+          "max_side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Side Sum Cm"
+          },
+          "max_longest_side_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Longest Side Cm"
+          },
+          "max_volume_weight_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Volume Weight Kg"
+          },
+          "volume_divisor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Divisor"
+          },
+          "volume_threshold_side_sum_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Threshold Side Sum Cm"
+          },
+          "weight_rounding_grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Rounding Grams"
+          },
+          "is_default_provider": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Default Provider"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "TariffUpdateRequest"
       },
       "UserBrief": {
         "properties": {

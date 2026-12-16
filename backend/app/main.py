@@ -24,6 +24,9 @@ from app.modules.ledger import models as _ledger_models  # noqa: F401
 from app.modules.ledger.router import router as ledger_router
 from app.modules.orders import models as _order_models  # noqa: F401
 from app.modules.orders.router import router as orders_router
+from app.modules.pricing import models as _pricing_models  # noqa: F401
+from app.modules.pricing.router import router as pricing_router
+from app.modules.pricing.seed import ensure_default_pricing_tariffs
 from app.modules.rates import models as _rate_models  # noqa: F401
 from app.modules.rates.router import router as rates_router
 from app.modules.settlement import models as _settlement_models  # noqa: F401
@@ -40,6 +43,7 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         ensure_default_fee_rules(db)
+        ensure_default_pricing_tariffs(db)
         recover_stale_sync_runs(db)
     yield
 
@@ -82,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(settlement_router)
     app.include_router(ledger_router)
     app.include_router(dashboard_router)
+    app.include_router(pricing_router)
 
     # Serve built frontend dist if present (for LAN single-server deployment)
     dist_dir = Path(settings.frontend_dist_dir)

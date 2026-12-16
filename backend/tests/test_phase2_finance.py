@@ -983,3 +983,133 @@ def test_settlement_fee_ratios_and_accrual_transactions_drilldown(client_and_db)
     ).json()
     assert post_res["total"] == 1
     assert post_res["items"][0]["amount_original"] == "-300.00"
+
+
+def test_ledger_excel_export_3_sheets_and_chinese_labels(client_and_db):
+    import io
+
+    from openpyxl import load_workbook
+
+    client, _SessionMaker = client_and_db
+    token = client.post(
+        "/api/auth/setup",
+        json={"username": "admin", "display_name": "管理员", "password": ""},
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "STARXI测试店", "client_id": "70001", "api_key": "k-70001"},
+    ).json()["id"]
+
+    # Create inflow (reserve), operating expense, purchase payment, and one reversed entry
+    assert (
+        client.post(
+            "/api/ledger",
+            headers=headers,
+            json={
+                "store_id": store_id,
+                "business_date": "2026-12-01",
+                "direction": "inflow",
+                "category": "备用金拨入",
+                "amount_cny": "1000.00",
+                "note": "初始备用金",
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            "/api/ledger",
+            headers=headers,
+            json={
+                "store_id": store_id,
+                "business_date": "2026-12-02",
+                "direction": "outflow",
+                "category": "物流运费",
+                "amount_cny": "120.50",
+                "note": "头程物流",
+            },
+        ).status_code
+        == 201
+    )
+    pur = client.post(
+        "/api/ledger",
+        headers=headers,
+        json={
+            "store_id": store_id,
+            "business_date": "2026-12-03",
+            "direction": "outflow",
+            "category": "采购费用",
+            "amount_cny": "300.00",
+            "order_ref": "70001-001",
+            "vendor_platform": "1688",
+            "purchase_ref": "PO-998",
+        },
+    )
+    assert pur.status_code == 201
+
+    rev_target = client.post(
+        "/api/ledger",
+        headers=headers,
+        json={
+            "store_id": store_id,
+            "business_date": "2026-12-04",
+            "direction": "outflow",
+            "category": "日常杂费",
+            "amount_cny": "50.00",
+        },
+    )
+    assert rev_target.status_code == 201
+    assert client.post(f"/api/ledger/{rev_target.json()['id']}/reverse", headers=headers).status_code == 201
+
+    # Export Excel
+    res = client.get(
+        f"/api/ledger/export.xlsx?store_id={store_id}&date_from=2026-12-01&date_to=2026-12-31",
+        headers=headers,
+    )
+    assert res.status_code == 200
+    assert "filename*=UTF-8''" in res.headers.get("content-disposition", "")
+    assert res.content.startswith(b"PK")
+
+    wb = load_workbook(io.BytesIO(res.content))
+    assert wb.sheetnames == ["资金账本汇总", "分类收支汇总", "资金账本流水"]
+
+    # Sheet 1 verification: summary totals
+    ws1 = wb["资金账本汇总"]
+    s1_map = {ws1.cell(row=r, column=1).value: ws1.cell(row=r, column=2).value for r in range(2, ws1.max_row + 1)}
+    assert s1_map["统计店铺"] == "STARXI测试店"
+    assert s1_map["资金总流入"] == pytest.approx(1050.0)  # 1000 reserve + 50 reversal inflow
+    assert s1_map["其中：备用金拨入（净额）"] == pytest.approx(1000.0)
+    assert s1_map["其中：其他收入与返还（净额）"] == pytest.approx(0.0)
+    assert s1_map["资金总流出"] == pytest.approx(470.5)  # 120.5 + 300 + 50
+    assert s1_map["其中：站外运营支出（净额）"] == pytest.approx(120.5)
+    assert s1_map["其中：采购货款支出（净额）"] == pytest.approx(300.0)
+    assert s1_map["当前资金净余额"] == pytest.approx(579.5)
+
+    # Sheet 2 verification: category breakdown & collapsible outline
+    ws2 = wb["分类收支汇总"]
+    cat_vals = [ws2.cell(row=r, column=2).value for r in range(2, ws2.max_row + 1)]
+    assert "备用金拨入" in cat_vals
+    assert "采购费用" in cat_vals
+    assert "物流运费" in cat_vals
+    # Reversed 日常杂费 nets to 0 and is excluded from category summary
+    assert "日常杂费" not in cat_vals
+
+    # Sheet 3 verification: Chinese entry_type labels, currency format, strikethrough on reversed row
+    ws3 = wb["资金账本流水"]
+    entry_types_col = [ws3.cell(row=r, column=4).value for r in range(2, ws3.max_row)]
+    assert "备用金拨入" in entry_types_col
+    assert "运营支出" in entry_types_col
+    assert "采购货款" in entry_types_col
+    for raw_enum in ("operating_expense", "purchase_payment", "reserve_transfer", "other_income"):
+        assert raw_enum not in entry_types_col
+
+    assert ws3.cell(row=2, column=6).number_format == "¥#,##0.00;[RED]-¥#,##0.00;-"
+    assert ws3.cell(row=ws3.max_row, column=1).value == "合计"
+    assert ws3.cell(row=ws3.max_row, column=6).value == pytest.approx(579.5)
+
+    reversed_rows = [r for r in range(2, ws3.max_row) if ws3.cell(row=r, column=10).value == "已冲销"]
+    assert len(reversed_rows) == 1
+    assert ws3.cell(row=reversed_rows[0], column=6).font.strike is True

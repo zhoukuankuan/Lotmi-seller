@@ -916,6 +916,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pricing/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pricing Defaults */
+        get: operations["get_pricing_defaults_api_pricing_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/skus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pricing Skus */
+        get: operations["get_pricing_skus_api_pricing_skus_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/sku-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pricing Sku Context */
+        get: operations["get_pricing_sku_context_api_pricing_sku_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Calculate Pricing Endpoint */
+        post: operations["calculate_pricing_endpoint_api_pricing_calculate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/tariffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tariffs */
+        get: operations["list_tariffs_api_pricing_tariffs_get"];
+        put?: never;
+        /** Create Tariff */
+        post: operations["create_tariff_api_pricing_tariffs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/tariffs/{tariff_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Tariff */
+        put: operations["update_tariff_api_pricing_tariffs__tariff_id__put"];
+        post?: never;
+        /** Delete Tariff */
+        delete: operations["delete_tariff_api_pricing_tariffs__tariff_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/tariffs/reset-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Default Tariffs */
+        post: operations["reset_default_tariffs_api_pricing_tariffs_reset_defaults_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scenarios */
+        get: operations["list_scenarios_api_pricing_scenarios_get"];
+        put?: never;
+        /** Create Scenario */
+        post: operations["create_scenario_api_pricing_scenarios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/scenarios/{scenario_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Scenario */
+        delete: operations["delete_scenario_api_pricing_scenarios__scenario_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/{full_path}": {
         parameters: {
             query?: never;
@@ -1053,6 +1209,33 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** CandidateChannelItem */
+        CandidateChannelItem: {
+            /** Tariff Id */
+            tariff_id: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Tier Key */
+            tier_key: string;
+            /** Tier Label */
+            tier_label: string;
+            /** Name */
+            name: string;
+            /** Transport Type */
+            transport_type: string;
+            /** Delivery Days */
+            delivery_days: string;
+            /** Shipping Cny */
+            shipping_cny: string;
+            /** Chargeable Weight Kg */
+            chargeable_weight_kg: string;
+            /** Weight Basis */
+            weight_basis: string;
+            /** Warnings */
+            warnings: string[];
+            /** Is Selected */
+            is_selected: boolean;
         };
         /** CbrSyncRequest */
         CbrSyncRequest: {
@@ -1863,6 +2046,17 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** PaginatedResponse[PricingScenarioResponse] */
+        PaginatedResponse_PricingScenarioResponse_: {
+            /** Items */
+            items: components["schemas"]["PricingScenarioResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
         /** PaginatedResponse[RateResponse] */
         PaginatedResponse_RateResponse_: {
             /** Items */
@@ -2057,6 +2251,378 @@ export interface components {
             /** Fee Groups */
             fee_groups: components["schemas"]["PlatformAccrualGroupItem"][];
         };
+        /** PricingCalculateRequest */
+        PricingCalculateRequest: {
+            /** Store Id */
+            store_id?: string | null;
+            /** Sku */
+            sku?: string | null;
+            /**
+             * Input Mode
+             * @default forward
+             * @enum {string}
+             */
+            input_mode: "forward" | "reverse";
+            /**
+             * Price Currency
+             * @default RUB
+             * @enum {string}
+             */
+            price_currency: "RUB" | "CNY";
+            /** Selling Price */
+            selling_price?: number | string | null;
+            /** Target Net Margin Pct */
+            target_net_margin_pct?: number | string | null;
+            /** Purchase Cost Cny */
+            purchase_cost_cny: number | string;
+            /**
+             * Sticker Fee Cny
+             * @default 0
+             */
+            sticker_fee_cny: number | string;
+            /** Exchange Rate */
+            exchange_rate: number | string;
+            /** Actual Weight Kg */
+            actual_weight_kg: number | string;
+            /** Length Cm */
+            length_cm?: number | string | null;
+            /** Width Cm */
+            width_cm?: number | string | null;
+            /** Height Cm */
+            height_cm?: number | string | null;
+            /** Tariff Id */
+            tariff_id?: string | null;
+            /**
+             * Provider Name
+             * @default Auto
+             */
+            provider_name: string;
+            /**
+             * Tier Key
+             * @default Auto
+             */
+            tier_key: string;
+            /**
+             * Transport Type
+             * @default Auto
+             */
+            transport_type: string;
+            /**
+             * Commission Pct
+             * @default 14
+             */
+            commission_pct: number | string;
+            /**
+             * Return Rate Pct
+             * @default 0
+             */
+            return_rate_pct: number | string;
+            /**
+             * Acquiring Pct
+             * @default 1.5
+             */
+            acquiring_pct: number | string;
+            /**
+             * Electronic Service Pct
+             * @default 2
+             */
+            electronic_service_pct: number | string;
+            /**
+             * Electronic Service Min Rub
+             * @default 15
+             */
+            electronic_service_min_rub: number | string;
+            /**
+             * Electronic Service Max Rub
+             * @default 200
+             */
+            electronic_service_max_rub: number | string;
+            /**
+             * Contract Conclusion Pct
+             * @default 0.33
+             */
+            contract_conclusion_pct: number | string;
+            /**
+             * Withdrawal Pct
+             * @default 1.2
+             */
+            withdrawal_pct: number | string;
+            /**
+             * Ad Pct
+             * @default 0
+             */
+            ad_pct: number | string;
+            /**
+             * Promo Discount Pct
+             * @default 0
+             */
+            promo_discount_pct: number | string;
+            /**
+             * Include Import Vat
+             * @default true
+             */
+            include_import_vat: boolean;
+            /**
+             * Import Vat Pct
+             * @default 22
+             */
+            import_vat_pct: number | string;
+        };
+        /** PricingCalculateResponse */
+        PricingCalculateResponse: {
+            /**
+             * Input Mode
+             * @enum {string}
+             */
+            input_mode: "forward" | "reverse";
+            /** Selling Price Rub */
+            selling_price_rub: string;
+            /** Selling Price Cny */
+            selling_price_cny: string;
+            /** Exchange Rate */
+            exchange_rate: string;
+            selected_tariff: components["schemas"]["TariffResponse"];
+            /** Candidate Channels */
+            candidate_channels: components["schemas"]["CandidateChannelItem"][];
+            /** Actual Weight Kg */
+            actual_weight_kg: string;
+            /** Volume Cm3 */
+            volume_cm3: string | null;
+            /** Side Sum Cm */
+            side_sum_cm: string | null;
+            /** Longest Side Cm */
+            longest_side_cm: string | null;
+            /** Volumetric Weight Kg */
+            volumetric_weight_kg: string | null;
+            /** Chargeable Weight Kg */
+            chargeable_weight_kg: string;
+            /**
+             * Weight Basis
+             * @enum {string}
+             */
+            weight_basis: "actual" | "volumetric";
+            /** Volumetric Rule Applied */
+            volumetric_rule_applied: boolean;
+            /** Shipping Cny */
+            shipping_cny: string;
+            /** Shipping Rub */
+            shipping_rub: string;
+            /** Purchase Cost Cny */
+            purchase_cost_cny: string;
+            /** Sticker Fee Cny */
+            sticker_fee_cny: string;
+            /** Platform Fees Rub */
+            platform_fees_rub: string;
+            /** Platform Fees Cny */
+            platform_fees_cny: string;
+            /** Include Import Vat */
+            include_import_vat: boolean;
+            /** Import Vat Pct */
+            import_vat_pct: string;
+            /** Vat Rub */
+            vat_rub: string;
+            /** Vat Cny */
+            vat_cny: string;
+            /** Total Fixed Cost Cny */
+            total_fixed_cost_cny: string;
+            /** Ad Cost Rub */
+            ad_cost_rub: string;
+            /** Ad Cost Cny */
+            ad_cost_cny: string;
+            /** Pre Ad Profit Rub */
+            pre_ad_profit_rub: string;
+            /** Pre Ad Profit Cny */
+            pre_ad_profit_cny: string;
+            /** Pre Ad Margin Pct */
+            pre_ad_margin_pct: string;
+            /** Net Profit Rub */
+            net_profit_rub: string;
+            /** Net Profit Cny */
+            net_profit_cny: string;
+            /** Net Margin Pct */
+            net_margin_pct: string;
+            /** Break Even Roi */
+            break_even_roi: string | null;
+            /** Break Even Price Rub */
+            break_even_price_rub: string | null;
+            /** Break Even Price Cny */
+            break_even_price_cny: string | null;
+            /**
+             * Risk Level
+             * @enum {string}
+             */
+            risk_level: "healthy" | "thin" | "loss";
+            /** Warnings */
+            warnings: string[];
+            /**
+             * Cliff Tips
+             * @default []
+             */
+            cliff_tips: string[];
+            /** Cost Breakdown */
+            cost_breakdown: components["schemas"]["PricingCostLine"][];
+            promo_analysis: components["schemas"]["PromoAnalysis"];
+            sku_benchmark?: components["schemas"]["SkuBenchmarkResponse"] | null;
+            /** Margin Delta Pct */
+            margin_delta_pct?: string | null;
+        };
+        /** PricingCostLine */
+        PricingCostLine: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Amount Rub */
+            amount_rub: string;
+            /** Amount Cny */
+            amount_cny: string;
+            /** Pct Of Price */
+            pct_of_price: string;
+        };
+        /** PricingDefaultsResponse */
+        PricingDefaultsResponse: {
+            /** Store Id */
+            store_id: string | null;
+            /** Exchange Rate */
+            exchange_rate: string | null;
+            /** Exchange Rate Date */
+            exchange_rate_date: string | null;
+            /** Exchange Rate Purpose */
+            exchange_rate_purpose: string | null;
+            /** Exchange Rate Source */
+            exchange_rate_source: string | null;
+            /** Commission Pct */
+            commission_pct: string;
+            /** Return Rate Pct */
+            return_rate_pct: string;
+            /** Acquiring Pct */
+            acquiring_pct: string;
+            /** Electronic Service Pct */
+            electronic_service_pct: string;
+            /** Electronic Service Min Rub */
+            electronic_service_min_rub: string;
+            /** Electronic Service Max Rub */
+            electronic_service_max_rub: string;
+            /** Contract Conclusion Pct */
+            contract_conclusion_pct: string;
+            /** Withdrawal Pct */
+            withdrawal_pct: string;
+            /** Ad Pct */
+            ad_pct: string;
+            /** Promo Discount Pct */
+            promo_discount_pct: string;
+        };
+        /** PricingScenarioCreateRequest */
+        PricingScenarioCreateRequest: {
+            /** Store Id */
+            store_id?: string | null;
+            /** Sku */
+            sku?: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Note */
+            note?: string | null;
+            calculation: components["schemas"]["PricingCalculateRequest"];
+        };
+        /** PricingScenarioResponse */
+        PricingScenarioResponse: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string | null;
+            /** Store Name */
+            store_name: string | null;
+            /** Sku */
+            sku: string | null;
+            /** Product Name */
+            product_name: string;
+            /** Tariff Id */
+            tariff_id: string | null;
+            /** Tariff Name */
+            tariff_name: string | null;
+            /** Input Mode */
+            input_mode: string;
+            /** Price Currency */
+            price_currency: string;
+            /** Selling Price Rub */
+            selling_price_rub: string;
+            /** Selling Price Cny */
+            selling_price_cny: string;
+            /** Purchase Cost Cny */
+            purchase_cost_cny: string;
+            /** Sticker Fee Cny */
+            sticker_fee_cny: string;
+            /** Exchange Rate */
+            exchange_rate: string;
+            /** Actual Weight Kg */
+            actual_weight_kg: string;
+            /** Length Cm */
+            length_cm: string | null;
+            /** Width Cm */
+            width_cm: string | null;
+            /** Height Cm */
+            height_cm: string | null;
+            /** Commission Pct */
+            commission_pct: string;
+            /** Return Rate Pct */
+            return_rate_pct: string;
+            /** Acquiring Pct */
+            acquiring_pct: string;
+            /** Electronic Service Pct */
+            electronic_service_pct: string;
+            /** Electronic Service Min Rub */
+            electronic_service_min_rub: string;
+            /** Electronic Service Max Rub */
+            electronic_service_max_rub: string;
+            /** Contract Conclusion Pct */
+            contract_conclusion_pct: string;
+            /** Withdrawal Pct */
+            withdrawal_pct: string;
+            /** Ad Pct */
+            ad_pct: string;
+            /** Promo Discount Pct */
+            promo_discount_pct: string;
+            /** Include Import Vat */
+            include_import_vat: boolean;
+            /** Import Vat Pct */
+            import_vat_pct: string;
+            /** Target Net Margin Pct */
+            target_net_margin_pct: string | null;
+            /** Computed Logistics Cny */
+            computed_logistics_cny: string;
+            /** Computed Net Profit Cny */
+            computed_net_profit_cny: string;
+            /** Computed Net Margin Pct */
+            computed_net_margin_pct: string;
+            /** Break Even Price Rub */
+            break_even_price_rub: string | null;
+            /** Risk Level */
+            risk_level: string;
+            /** Note */
+            note: string | null;
+            /** Created By */
+            created_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            result_snapshot?: components["schemas"]["PricingCalculateResponse"] | null;
+        };
+        /** PricingSkuOption */
+        PricingSkuOption: {
+            /** Sku */
+            sku: string;
+            /** Product Name */
+            product_name: string | null;
+            /** Latest Cost Cny */
+            latest_cost_cny: string | null;
+        };
         /** ProfileUpdateRequest */
         ProfileUpdateRequest: {
             /** Display Name */
@@ -2076,6 +2642,25 @@ export interface components {
             source: string;
             /** Formula */
             formula: string;
+        };
+        /** PromoAnalysis */
+        PromoAnalysis: {
+            /** Promo Discount Pct */
+            promo_discount_pct: string;
+            /** Discounted Price Rub */
+            discounted_price_rub: string;
+            /** Discounted Price Cny */
+            discounted_price_cny: string;
+            /** Discounted Net Profit Rub */
+            discounted_net_profit_rub: string;
+            /** Discounted Net Profit Cny */
+            discounted_net_profit_cny: string;
+            /** Discounted Net Margin Pct */
+            discounted_net_margin_pct: string;
+            /** Max Safe Discount Pct */
+            max_safe_discount_pct: string;
+            /** Is Below Floor */
+            is_below_floor: boolean;
         };
         /** RateImportResponse */
         RateImportResponse: {
@@ -2219,6 +2804,55 @@ export interface components {
              * @default
              */
             password: string;
+        };
+        /** SkuBenchmarkResponse */
+        SkuBenchmarkResponse: {
+            /** Store Id */
+            store_id: string;
+            /** Sku */
+            sku: string;
+            /** Product Name */
+            product_name: string | null;
+            /** Latest Cost Cny */
+            latest_cost_cny: string | null;
+            /** Cost Effective From */
+            cost_effective_from: string | null;
+            /** Window Label */
+            window_label: string;
+            /**
+             * Window Start
+             * Format: date
+             */
+            window_start: string;
+            /**
+             * Window End
+             * Format: date
+             */
+            window_end: string;
+            /** Order Count */
+            order_count: number;
+            /** Accounted Order Count */
+            accounted_order_count: number;
+            /** Units Sold */
+            units_sold: number;
+            /** Returned Count */
+            returned_count: number;
+            /** Return Rate Pct */
+            return_rate_pct: string | null;
+            /** Avg Selling Price Rub */
+            avg_selling_price_rub: string | null;
+            /** Avg Selling Price Cny */
+            avg_selling_price_cny: string | null;
+            /** Avg Platform Fee Cny */
+            avg_platform_fee_cny: string | null;
+            /** Avg Purchase Cost Cny */
+            avg_purchase_cost_cny: string | null;
+            /** Avg Net Profit Cny */
+            avg_net_profit_cny: string | null;
+            /** Actual Margin Pct */
+            actual_margin_pct: string | null;
+            /** Actual Commission Pct */
+            actual_commission_pct: string | null;
         };
         /** SkuCatalogItemResponse */
         SkuCatalogItemResponse: {
@@ -2682,6 +3316,182 @@ export interface components {
             date_from?: string | null;
             /** Date To */
             date_to?: string | null;
+        };
+        /** TariffCreateRequest */
+        TariffCreateRequest: {
+            /** Code */
+            code?: string | null;
+            /** Provider Name */
+            provider_name: string;
+            /** Transport Type */
+            transport_type: string;
+            /** Tier Key */
+            tier_key: string;
+            /** Tier Label */
+            tier_label: string;
+            /** Name */
+            name: string;
+            /**
+             * Delivery Days
+             * @default
+             */
+            delivery_days: string;
+            /** Base Fee Cny */
+            base_fee_cny: number | string;
+            /** Per Gram Fee Cny */
+            per_gram_fee_cny: number | string;
+            /**
+             * Min Weight Kg
+             * @default 0
+             */
+            min_weight_kg: number | string;
+            /** Max Weight Kg */
+            max_weight_kg: number | string;
+            /**
+             * Min Goods Value Rub
+             * @default 0
+             */
+            min_goods_value_rub: number | string;
+            /** Max Goods Value Rub */
+            max_goods_value_rub: number | string;
+            /** Min Goods Value Cny */
+            min_goods_value_cny?: number | string | null;
+            /** Max Goods Value Cny */
+            max_goods_value_cny?: number | string | null;
+            /** Max Side Sum Cm */
+            max_side_sum_cm?: number | string | null;
+            /** Max Longest Side Cm */
+            max_longest_side_cm?: number | string | null;
+            /** Max Volume Weight Kg */
+            max_volume_weight_kg?: number | string | null;
+            /**
+             * Volume Divisor
+             * @default 12000
+             */
+            volume_divisor: number | string;
+            /** Volume Threshold Side Sum Cm */
+            volume_threshold_side_sum_cm?: number | string | null;
+            /** Weight Rounding Grams */
+            weight_rounding_grams?: number | null;
+            /**
+             * Is Default Provider
+             * @default false
+             */
+            is_default_provider: boolean;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Note */
+            note?: string | null;
+        };
+        /** TariffResponse */
+        TariffResponse: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Transport Type */
+            transport_type: string;
+            /** Tier Key */
+            tier_key: string;
+            /** Tier Label */
+            tier_label: string;
+            /** Name */
+            name: string;
+            /** Delivery Days */
+            delivery_days: string;
+            /** Base Fee Cny */
+            base_fee_cny: string;
+            /** Per Gram Fee Cny */
+            per_gram_fee_cny: string;
+            /** Min Weight Kg */
+            min_weight_kg: string;
+            /** Max Weight Kg */
+            max_weight_kg: string;
+            /** Min Goods Value Rub */
+            min_goods_value_rub: string;
+            /** Max Goods Value Rub */
+            max_goods_value_rub: string;
+            /** Min Goods Value Cny */
+            min_goods_value_cny: string | null;
+            /** Max Goods Value Cny */
+            max_goods_value_cny: string | null;
+            /** Max Side Sum Cm */
+            max_side_sum_cm: string | null;
+            /** Max Longest Side Cm */
+            max_longest_side_cm: string | null;
+            /** Max Volume Weight Kg */
+            max_volume_weight_kg: string | null;
+            /** Volume Divisor */
+            volume_divisor: string;
+            /** Volume Threshold Side Sum Cm */
+            volume_threshold_side_sum_cm: string | null;
+            /** Weight Rounding Grams */
+            weight_rounding_grams: number | null;
+            /** Is Default Provider */
+            is_default_provider: boolean;
+            /** Is Active */
+            is_active: boolean;
+            /** Note */
+            note: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** TariffUpdateRequest */
+        TariffUpdateRequest: {
+            /** Provider Name */
+            provider_name?: string | null;
+            /** Transport Type */
+            transport_type?: string | null;
+            /** Tier Key */
+            tier_key?: string | null;
+            /** Tier Label */
+            tier_label?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Delivery Days */
+            delivery_days?: string | null;
+            /** Base Fee Cny */
+            base_fee_cny?: number | string | null;
+            /** Per Gram Fee Cny */
+            per_gram_fee_cny?: number | string | null;
+            /** Min Weight Kg */
+            min_weight_kg?: number | string | null;
+            /** Max Weight Kg */
+            max_weight_kg?: number | string | null;
+            /** Min Goods Value Rub */
+            min_goods_value_rub?: number | string | null;
+            /** Max Goods Value Rub */
+            max_goods_value_rub?: number | string | null;
+            /** Min Goods Value Cny */
+            min_goods_value_cny?: number | string | null;
+            /** Max Goods Value Cny */
+            max_goods_value_cny?: number | string | null;
+            /** Max Side Sum Cm */
+            max_side_sum_cm?: number | string | null;
+            /** Max Longest Side Cm */
+            max_longest_side_cm?: number | string | null;
+            /** Max Volume Weight Kg */
+            max_volume_weight_kg?: number | string | null;
+            /** Volume Divisor */
+            volume_divisor?: number | string | null;
+            /** Volume Threshold Side Sum Cm */
+            volume_threshold_side_sum_cm?: number | string | null;
+            /** Weight Rounding Grams */
+            weight_rounding_grams?: number | null;
+            /** Is Default Provider */
+            is_default_provider?: boolean | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Note */
+            note?: string | null;
         };
         /** UserBrief */
         UserBrief: {
@@ -4801,6 +5611,390 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkuEconomicsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pricing_defaults_api_pricing_defaults_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingDefaultsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pricing_skus_api_pricing_skus_get: {
+        parameters: {
+            query: {
+                store_id: string;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingSkuOption"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pricing_sku_context_api_pricing_sku_context_get: {
+        parameters: {
+            query: {
+                store_id: string;
+                sku: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkuBenchmarkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    calculate_pricing_endpoint_api_pricing_calculate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricingCalculateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingCalculateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tariffs_api_pricing_tariffs_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                tier_key?: string | null;
+                active_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TariffResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tariff_api_pricing_tariffs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TariffCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TariffResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tariff_api_pricing_tariffs__tariff_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tariff_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TariffUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TariffResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tariff_api_pricing_tariffs__tariff_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tariff_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_default_tariffs_api_pricing_tariffs_reset_defaults_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    list_scenarios_api_pricing_scenarios_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                q?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_PricingScenarioResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_scenario_api_pricing_scenarios_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricingScenarioCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PricingScenarioResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_scenario_api_pricing_scenarios__scenario_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

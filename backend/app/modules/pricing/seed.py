@@ -1,0 +1,186 @@
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import PricingLogisticsTariff
+
+# GLS (formerly OGL) 6-tier rate card effective 2026-08-24, goods value tiers defined in CNY.
+DEFAULT_PRICING_TARIFFS: list[dict] = [
+    {
+        "code": "gls-extra-small",
+        "provider_name": "GLS (原 OGL)",
+        "transport_type": "Standard",
+        "tier_key": "ExtraSmall",
+        "tier_label": "Extra Small 超轻小件",
+        "name": "GLS Extra Small",
+        "delivery_days": "13-17天",
+        "base_fee_cny": Decimal("2.90"),
+        "per_gram_fee_cny": Decimal("0.0247"),
+        "min_weight_kg": Decimal("0.001"),
+        "max_weight_kg": Decimal("0.5"),
+        "min_goods_value_rub": Decimal("1"),
+        "max_goods_value_rub": Decimal("3000"),
+        "min_goods_value_cny": Decimal("0.01"),
+        "max_goods_value_cny": Decimal("135"),
+        "max_side_sum_cm": None,
+        "max_longest_side_cm": Decimal("200"),
+        "max_volume_weight_kg": None,
+        "volume_divisor": Decimal("12000"),
+        "volume_threshold_side_sum_cm": None,
+        "weight_rounding_grams": None,
+        "is_default_provider": True,
+        "is_active": True,
+        "note": "GLS 2026-08-24 价卡：1-500g，货值 ¥0.01-135，不计抛",
+    },
+    {
+        "code": "gls-budget",
+        "provider_name": "GLS (原 OGL)",
+        "transport_type": "Standard",
+        "tier_key": "Budget",
+        "tier_label": "Budget 低客单重件",
+        "name": "GLS Budget",
+        "delivery_days": "13-17天",
+        "base_fee_cny": Decimal("22.25"),
+        "per_gram_fee_cny": Decimal("0.0164"),
+        "min_weight_kg": Decimal("0.501"),
+        "max_weight_kg": Decimal("35"),
+        "min_goods_value_rub": Decimal("1"),
+        "max_goods_value_rub": Decimal("3000"),
+        "min_goods_value_cny": Decimal("0.01"),
+        "max_goods_value_cny": Decimal("135"),
+        "max_side_sum_cm": None,
+        "max_longest_side_cm": Decimal("200"),
+        "max_volume_weight_kg": None,
+        "volume_divisor": Decimal("12000"),
+        "volume_threshold_side_sum_cm": None,
+        "weight_rounding_grams": None,
+        "is_default_provider": True,
+        "is_active": True,
+        "note": "GLS 2026-08-24 价卡：501g-35kg，货值 ¥0.01-135，不计抛",
+    },
+    {
+        "code": "gls-small",
+        "provider_name": "GLS (原 OGL)",
+        "transport_type": "Standard",
+        "tier_key": "Small",
+        "tier_label": "Small 轻小件",
+        "name": "GLS Small",
+        "delivery_days": "13-17天",
+        "base_fee_cny": Decimal("15.48"),
+        "per_gram_fee_cny": Decimal("0.0242"),
+        "min_weight_kg": Decimal("0.001"),
+        "max_weight_kg": Decimal("2"),
+        "min_goods_value_rub": Decimal("1"),
+        "max_goods_value_rub": Decimal("20000"),
+        "min_goods_value_cny": Decimal("135.01"),
+        "max_goods_value_cny": Decimal("635"),
+        "max_side_sum_cm": None,
+        "max_longest_side_cm": Decimal("200"),
+        "max_volume_weight_kg": None,
+        "volume_divisor": Decimal("12000"),
+        "volume_threshold_side_sum_cm": None,
+        "weight_rounding_grams": None,
+        "is_default_provider": True,
+        "is_active": True,
+        "note": "GLS 2026-08-24 价卡：1g-2kg，货值 ¥135.01-635，不计抛",
+    },
+    {
+        "code": "gls-big",
+        "provider_name": "GLS (原 OGL)",
+        "transport_type": "Standard",
+        "tier_key": "Big",
+        "tier_label": "Big 大件",
+        "name": "GLS Big",
+        "delivery_days": "13-17天",
+        "base_fee_cny": Decimal("34.82"),
+        "per_gram_fee_cny": Decimal("0.0164"),
+        "min_weight_kg": Decimal("2.001"),
+        "max_weight_kg": Decimal("35"),
+        "min_goods_value_rub": Decimal("1"),
+        "max_goods_value_rub": Decimal("20000"),
+        "min_goods_value_cny": Decimal("135.01"),
+        "max_goods_value_cny": Decimal("635"),
+        "max_side_sum_cm": None,
+        "max_longest_side_cm": Decimal("200"),
+        "max_volume_weight_kg": Decimal("35"),
+        "volume_divisor": Decimal("12000"),
+        "volume_threshold_side_sum_cm": None,
+        "weight_rounding_grams": None,
+        "is_default_provider": True,
+        "is_active": True,
+        "note": "GLS 2026-08-24 价卡：2.001-35kg，货值 ¥135.01-635，按 /12000 计抛",
+    },
+    {
+        "code": "gls-premium-small",
+        "provider_name": "GLS (原 OGL)",
+        "transport_type": "Standard",
+        "tier_key": "PremiumSmall",
+        "tier_label": "Premium Small 高客单小件",
+        "name": "GLS Premium Small",
+        "delivery_days": "13-17天",
+        "base_fee_cny": Decimal("21.28"),
+        "per_gram_fee_cny": Decimal("0.0242"),
+        "min_weight_kg": Decimal("0.001"),
+        "max_weight_kg": Decimal("5"),
+        "min_goods_value_rub": Decimal("1"),
+        "max_goods_value_rub": Decimal("500000"),
+        "min_goods_value_cny": Decimal("635.01"),
+        "max_goods_value_cny": Decimal("22525"),
+        "max_side_sum_cm": None,
+        "max_longest_side_cm": Decimal("200"),
+        "max_volume_weight_kg": None,
+        "volume_divisor": Decimal("12000"),
+        "volume_threshold_side_sum_cm": None,
+        "weight_rounding_grams": None,
+        "is_default_provider": True,
+        "is_active": True,
+        "note": "GLS 2026-08-24 价卡：1g-5kg，货值 ¥635.01-22,525，不计抛",
+    },
+    {
+        "code": "gls-premium-big",
+        "provider_name": "GLS (原 OGL)",
+        "transport_type": "Standard",
+        "tier_key": "PremiumBig",
+        "tier_label": "Premium Big 高客单大件",
+        "name": "GLS Premium Big",
+        "delivery_days": "13-17天",
+        "base_fee_cny": Decimal("59.97"),
+        "per_gram_fee_cny": Decimal("0.0222"),
+        "min_weight_kg": Decimal("5.001"),
+        "max_weight_kg": Decimal("35"),
+        "min_goods_value_rub": Decimal("1"),
+        "max_goods_value_rub": Decimal("500000"),
+        "min_goods_value_cny": Decimal("635.01"),
+        "max_goods_value_cny": Decimal("22525"),
+        "max_side_sum_cm": None,
+        "max_longest_side_cm": Decimal("200"),
+        "max_volume_weight_kg": Decimal("35"),
+        "volume_divisor": Decimal("12000"),
+        "volume_threshold_side_sum_cm": None,
+        "weight_rounding_grams": None,
+        "is_default_provider": True,
+        "is_active": True,
+        "note": "GLS 2026-08-24 价卡：5.001-35kg，货值 ¥635.01-22,525，按 /12000 计抛",
+    },
+]
+
+
+def ensure_default_pricing_tariffs(db: Session, *, restore_missing: bool = False) -> int:
+    """Seed default GLS (formerly OGL) 6-tier tariffs when table is empty (or restore missing)."""
+    if not restore_missing:
+        existing = db.scalar(select(PricingLogisticsTariff.id).limit(1))
+        if existing:
+            return 0
+
+    existing_codes = set(db.scalars(select(PricingLogisticsTariff.code)).all())
+    added = 0
+    for item in DEFAULT_PRICING_TARIFFS:
+        if item["code"] in existing_codes:
+            continue
+        db.add(PricingLogisticsTariff(**item))
+        added += 1
+
+    if added > 0:
+        db.commit()
+    return added

@@ -29,6 +29,9 @@ const StoresPage = lazy(() => import('@/modules/stores/StoresPage').then((m) => 
 const FeeRulesPage = lazy(() =>
   import('@/modules/settings/FeeRulesPage').then((m) => ({ default: m.FeeRulesPage })),
 );
+const PricingPage = lazy(() =>
+  import('@/modules/pricing/PricingPage').then((m) => ({ default: m.PricingPage })),
+);
 const UsersPage = lazy(() =>
   import('@/modules/settings/UsersPage').then((m) => ({ default: m.UsersPage })),
 );
@@ -160,11 +163,9 @@ function AuthedApp() {
           <Route
             path="/pricing"
             element={
-              <PhasePlaceholderPage
-                title="价格计算器与物流资费"
-                phase={3}
-                description="Phase 3 将提供体积重/抛重对比实重、促销防亏底价、关联 SKU 近 30 天实测毛利率对照与物流资费库。"
-              />
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/pricing']}>
+                <PricingPage />
+              </RoleGuard>
             }
           />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -1,9 +1,13 @@
 import { ArrowRight, Search, Store as StoreIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { NAV_GROUPS, SYSTEM_NAV_GROUP } from '@/app/navigation';
+import {
+  flattenNavItems,
+  getVisibleNavGroups,
+  getVisibleSystemItems,
+  SYSTEM_NAV_GROUP,
+} from '@/app/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
-import { isRoleAllowed } from '@/modules/auth/permissions';
 import { useStores } from '@/shared/hooks/useStores';
 import { getSavedStoreKey } from '@/shared/hooks/useUrlFilters';
 
@@ -29,20 +33,19 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const navItems = useMemo(() => {
     const kw = query.trim().toLowerCase();
-    const visibleSystem = SYSTEM_NAV_GROUP.items
-      .filter((item) => isRoleAllowed(user?.role, item.allowedRoles))
-      .map((item) => ({ ...item, group: SYSTEM_NAV_GROUP.title }));
+    const visibleGroups = getVisibleNavGroups(user?.role);
+    const visibleSystem = getVisibleSystemItems(user?.role);
     const all = [
-      ...NAV_GROUPS.flatMap((g) =>
-        g.items
-          .filter((item) => isRoleAllowed(user?.role, item.allowedRoles))
-          .map((item) => ({ ...item, group: g.title })),
-      ),
-      ...visibleSystem,
+      ...flattenNavItems(visibleGroups),
+      ...flattenNavItems(visibleSystem.length > 0 ? [{ ...SYSTEM_NAV_GROUP, items: visibleSystem }] : []),
     ];
     if (!kw) return all;
     return all.filter(
-      (i) => i.label.toLowerCase().includes(kw) || i.group.toLowerCase().includes(kw) || i.path.includes(kw),
+      (i) =>
+        i.label.toLowerCase().includes(kw) ||
+        i.groupTitle.toLowerCase().includes(kw) ||
+        (i.parentLabel ? i.parentLabel.toLowerCase().includes(kw) : false) ||
+        i.path.includes(kw),
     );
   }, [query, user?.role]);
 
@@ -163,7 +166,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                       <Icon className="h-3.5 w-3.5 text-muted-foreground" />
                       <span className="font-medium">{item.label}</span>
                     </span>
-                    <span className="text-xs text-muted-foreground">{item.group}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {item.parentLabel ? `${item.groupTitle} · ${item.parentLabel}` : item.groupTitle}
+                    </span>
                   </button>
                 );
               })}

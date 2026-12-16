@@ -63,14 +63,20 @@ export function LedgerEditModal({
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-foreground">金额 (CNY)</label>
-            <Input
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={amount}
-              onChange={(e) => onAmountChange(e.target.value)}
-              required
-            />
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono-num text-sm font-semibold text-muted-foreground">
+                ¥
+              </span>
+              <Input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={amount}
+                onChange={(e) => onAmountChange(e.target.value)}
+                required
+                className="pl-7 text-right font-mono-num font-semibold"
+              />
+            </div>
           </div>
         </div>
         <div>
