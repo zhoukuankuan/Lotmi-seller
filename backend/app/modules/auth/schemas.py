@@ -49,6 +49,15 @@ class UserUpdateRequest(BaseModel):
     password: str | None = Field(default=None, max_length=128)
 
 
+class ProfileUpdateRequest(BaseModel):
+    display_name: str = Field(min_length=1, max_length=120)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(default="", max_length=128)
+    new_password: str = Field(default="", max_length=128)
+
+
 class UserResponse(BaseModel):
     id: str
     username: str

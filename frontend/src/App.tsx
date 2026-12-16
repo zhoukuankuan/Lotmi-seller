@@ -4,7 +4,7 @@ import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AppShell } from '@/app/layout/AppShell';
 import { lotmiAntdTheme } from '@/app/theme';
 import { AuthProvider, useAuth } from '@/modules/auth/AuthContext';
@@ -25,9 +25,17 @@ const SettlementPage = lazy(() =>
 const LedgerPage = lazy(() => import('@/modules/ledger/LedgerPage').then((m) => ({ default: m.LedgerPage })));
 const RatesPage = lazy(() => import('@/modules/rates/RatesPage').then((m) => ({ default: m.RatesPage })));
 const StoresPage = lazy(() => import('@/modules/stores/StoresPage').then((m) => ({ default: m.StoresPage })));
-const SettingsPage = lazy(() =>
-  import('@/modules/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+const FeeRulesPage = lazy(() =>
+  import('@/modules/settings/FeeRulesPage').then((m) => ({ default: m.FeeRulesPage })),
 );
+const UsersPage = lazy(() =>
+  import('@/modules/settings/UsersPage').then((m) => ({ default: m.UsersPage })),
+);
+
+function LegacySettingsRedirect() {
+  const [params] = useSearchParams();
+  return <Navigate to={params.get('tab') === 'users' ? '/users' : '/fee-rules'} replace />;
+}
 
 dayjs.locale('zh-cn');
 
@@ -77,8 +85,10 @@ function AuthedApp() {
           <Route path="/settlement" element={<SettlementPage />} />
           <Route path="/ledger" element={<LedgerPage />} />
           <Route path="/rates" element={<RatesPage />} />
+          <Route path="/fee-rules" element={<FeeRulesPage />} />
           <Route path="/stores" element={<StoresPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/users" element={<UsersPage />} />
+          <Route path="/settings" element={<LegacySettingsRedirect />} />
           <Route
             path="/advertising"
             element={

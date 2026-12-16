@@ -15,6 +15,8 @@ from .schemas import (
     AuthStatusResponse,
     LoginRequest,
     LoginResponse,
+    PasswordChangeRequest,
+    ProfileUpdateRequest,
     SetupAdminRequest,
     UserBrief,
     UserCreateRequest,
@@ -129,6 +131,56 @@ def logout(response: Response) -> dict:
 @auth_router.get("/me", response_model=UserBrief)
 def get_me(actor: Actor = Depends(get_current_actor)) -> UserBrief:
     return UserBrief(id=actor.id, username=actor.username, display_name=actor.display_name, role=actor.role)
+
+
+def _require_self_user(actor: Actor, db: Session) -> User:
+    user = db.get(User, actor.id)
+    if actor.is_anonymous or not user:
+        raise AppError("免登录模式下无个人账号，无法修改资料", status_code=400, code="NO_SELF_ACCOUNT")
+    return user
+
+
+@auth_router.patch("/me", response_model=UserBrief)
+def update_me(
+    body: ProfileUpdateRequest,
+    actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> UserBrief:
+    user = _require_self_user(actor, db)
+    user.display_name = body.display_name.strip()
+    record_audit(
+        db,
+        actor=actor,
+        action="user.update_self",
+        resource_type="user",
+        resource_id=user.id,
+        detail={"display_name": user.display_name},
+    )
+    db.commit()
+    db.refresh(user)
+    return UserBrief(id=user.id, username=user.username, display_name=user.display_name, role=user.role)
+
+
+@auth_router.post("/me/password")
+def change_my_password(
+    body: PasswordChangeRequest,
+    actor: Actor = Depends(get_current_actor),
+    db: Session = Depends(get_db),
+) -> dict:
+    user = _require_self_user(actor, db)
+    if not verify_password(body.current_password, user.password_hash):
+        raise AppError("当前密码不正确", status_code=400, code="INVALID_CURRENT_PASSWORD")
+    user.password_hash = hash_password(body.new_password)
+    record_audit(
+        db,
+        actor=actor,
+        action="user.change_password_self",
+        resource_type="user",
+        resource_id=user.id,
+        detail={"password_changed": True},
+    )
+    db.commit()
+    return {"ok": True}
 
 
 @users_router.get("", response_model=PaginatedResponse[UserResponse])

@@ -4,8 +4,9 @@ import {
   FileSpreadsheet,
   Package,
   RefreshCw,
-  Settings,
+  ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   TrendingUp,
   Wallet,
   type LucideIcon,
@@ -44,13 +45,21 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    key: 'system',
-    title: '资料与系统',
+    key: 'master-data',
+    title: '基础资料',
     items: [
       { key: 'costs', label: 'SKU 成本', path: '/costs', icon: Package },
       { key: 'rates', label: '汇率管理', path: '/rates', icon: Coins },
-      { key: 'stores', label: '店铺与同步', path: '/stores', icon: RefreshCw },
-      { key: 'settings', label: '费率与权限', path: '/settings', icon: Settings },
+      { key: 'fee-rules', label: '费率规则', path: '/fee-rules', icon: SlidersHorizontal },
     ],
   },
 ];
+
+export const SYSTEM_NAV_GROUP: NavGroup = {
+  key: 'system',
+  title: '系统设置',
+  items: [
+    { key: 'stores', label: '店铺与同步', path: '/stores', icon: RefreshCw },
+    { key: 'users', label: '账号与权限', path: '/users', icon: ShieldCheck, adminOnly: true },
+  ],
+};

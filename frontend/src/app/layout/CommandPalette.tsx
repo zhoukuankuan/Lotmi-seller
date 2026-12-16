@@ -1,15 +1,18 @@
 import { ArrowRight, Search, Store as StoreIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { NAV_GROUPS } from '@/app/navigation';
+import { NAV_GROUPS, SYSTEM_NAV_GROUP } from '@/app/navigation';
+import { useAuth } from '@/modules/auth/AuthContext';
 import { useStores } from '@/shared/hooks/useStores';
 
 const SAVED_STORE_KEY = 'lotmi:selected_store_id';
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const storesQuery = useStores(open);
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
     if (!open) setQuery('');
@@ -26,12 +29,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const navItems = useMemo(() => {
     const kw = query.trim().toLowerCase();
-    const all = NAV_GROUPS.flatMap((g) => g.items.map((item) => ({ ...item, group: g.title })));
+    const visibleSystem = SYSTEM_NAV_GROUP.items
+      .filter((item) => !item.adminOnly || isAdmin)
+      .map((item) => ({ ...item, group: SYSTEM_NAV_GROUP.title }));
+    const all = [
+      ...NAV_GROUPS.flatMap((g) => g.items.map((item) => ({ ...item, group: g.title }))),
+      ...visibleSystem,
+    ];
     if (!kw) return all;
     return all.filter(
       (i) => i.label.toLowerCase().includes(kw) || i.group.toLowerCase().includes(kw) || i.path.includes(kw),
     );
-  }, [query]);
+  }, [isAdmin, query]);
 
   const stores = useMemo(() => {
     const kw = query.trim().toLowerCase();
