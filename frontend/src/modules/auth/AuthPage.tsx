@@ -44,16 +44,12 @@ export function AuthPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <Card className="w-full max-w-sm p-7 shadow-lg">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
-            L
-          </div>
-          <div>
-            <h1 className="text-base font-semibold tracking-tight text-foreground">Lotmi 控制台</h1>
-            <p className="text-xs text-muted-foreground">
-              {needsSetup ? '创建初始管理员账号' : '请登录工作台'}
-            </p>
-          </div>
+        <div className="space-y-1.5">
+          <h1 className="sr-only">Lotmi system 控制台</h1>
+          <img src="/lotmi-system-logo.svg" alt="Lotmi system" className="h-7 w-auto select-none" />
+          <p className="text-xs text-muted-foreground">
+            {needsSetup ? '创建初始管理员账号' : '请登录工作台'}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
