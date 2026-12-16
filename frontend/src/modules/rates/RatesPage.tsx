@@ -29,8 +29,8 @@ const CBR_DATE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
 ];
 
 export function RatesPage() {
-  const { user } = useAuth();
-  const canWrite = user?.role === 'admin' || user?.role === 'finance';
+  const { permissions } = useAuth();
+  const canWrite = permissions.canMutateRates;
   const qc = useQueryClient();
   const { get, set } = useUrlFilters();
 

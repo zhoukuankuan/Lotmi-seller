@@ -254,6 +254,95 @@
         }
       }
     },
+    "/api/users/login-logs": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "List Login Logs",
+        "operationId": "list_login_logs_api_users_login_logs_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(success|failed|logout)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_LoginLogResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users": {
       "get": {
         "tags": [
@@ -279,6 +368,22 @@
             }
           },
           {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UserRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -297,7 +402,7 @@
               "type": "integer",
               "maximum": 100,
               "minimum": 1,
-              "default": 20,
+              "default": 50,
               "title": "Page Size"
             }
           }
@@ -2517,9 +2622,49 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Recompute All Orders Api Orders Recompute Post"
+                  "$ref": "#/components/schemas/RecomputeStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orders/recompute/{job_id}": {
+      "get": {
+        "tags": [
+          "orders"
+        ],
+        "summary": "Get Recompute Status",
+        "operationId": "get_recompute_status_api_orders_recompute__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecomputeStatusResponse"
                 }
               }
             }
@@ -4580,6 +4725,79 @@
             ],
             "title": "Comprehensive Net Profit Cny"
           },
+          "net_accrual_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Accrual Cny"
+          },
+          "confirmed_payout_cny": {
+            "type": "string",
+            "title": "Confirmed Payout Cny",
+            "default": "0.00"
+          },
+          "fx_payout_diff_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Payout Diff Cny"
+          },
+          "in_transit_count": {
+            "type": "integer",
+            "title": "In Transit Count",
+            "default": 0
+          },
+          "in_transit_sales_cny": {
+            "type": "string",
+            "title": "In Transit Sales Cny",
+            "default": "0.00"
+          },
+          "in_transit_profit_cny": {
+            "type": "string",
+            "title": "In Transit Profit Cny",
+            "default": "0.00"
+          },
+          "in_transit_incomplete_count": {
+            "type": "integer",
+            "title": "In Transit Incomplete Count",
+            "default": 0
+          },
+          "returned_count": {
+            "type": "integer",
+            "title": "Returned Count",
+            "default": 0
+          },
+          "returned_fee_cny": {
+            "type": "string",
+            "title": "Returned Fee Cny",
+            "default": "0.00"
+          },
+          "top_profit_skus": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardSkuHighlightItem"
+            },
+            "type": "array",
+            "title": "Top Profit Skus",
+            "default": []
+          },
+          "alert_skus": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardSkuHighlightItem"
+            },
+            "type": "array",
+            "title": "Alert Skus",
+            "default": []
+          },
           "exceptions": {
             "items": {
               "$ref": "#/components/schemas/ExceptionTodoItem"
@@ -4611,6 +4829,93 @@
           "trend"
         ],
         "title": "DashboardOverviewResponse"
+      },
+      "DashboardSkuHighlightItem": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold"
+          },
+          "returned_count": {
+            "type": "integer",
+            "title": "Returned Count"
+          },
+          "return_rate_pct": {
+            "type": "string",
+            "title": "Return Rate Pct"
+          },
+          "sales_cny": {
+            "type": "string",
+            "title": "Sales Cny"
+          },
+          "net_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Profit Cny"
+          },
+          "margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Pct"
+          },
+          "is_loss": {
+            "type": "boolean",
+            "title": "Is Loss"
+          },
+          "is_high_return": {
+            "type": "boolean",
+            "title": "Is High Return"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "store_name",
+          "sku",
+          "product_name",
+          "order_count",
+          "units_sold",
+          "returned_count",
+          "return_rate_pct",
+          "sales_cny",
+          "net_profit_cny",
+          "margin_pct",
+          "is_loss",
+          "is_high_return"
+        ],
+        "title": "DashboardSkuHighlightItem"
       },
       "ExceptionTodoItem": {
         "properties": {
@@ -5600,6 +5905,62 @@
         ],
         "title": "LifecycleStage"
       },
+      "LoginLogResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "ip_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip Address"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "action",
+          "status",
+          "created_at"
+        ],
+        "title": "LoginLogResponse"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -6475,6 +6836,37 @@
         ],
         "title": "OrderProfitSummary"
       },
+      "PaginatedResponse_LoginLogResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LoginLogResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PaginatedResponse[LoginLogResponse]"
+      },
       "PaginatedResponse_RateResponse_": {
         "properties": {
           "items": {
@@ -7315,6 +7707,55 @@
           "currency"
         ],
         "title": "RealizationDiffSummary"
+      },
+      "RecomputeStatusResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "processed": {
+            "type": "integer",
+            "title": "Processed"
+          },
+          "progress_pct": {
+            "type": "integer",
+            "title": "Progress Pct"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "phase",
+          "total",
+          "processed",
+          "progress_pct"
+        ],
+        "title": "RecomputeStatusResponse"
       },
       "SettlementChecklistItem": {
         "properties": {
@@ -8881,6 +9322,29 @@
           },
           "role": {
             "$ref": "#/components/schemas/UserRole"
+          },
+          "scope_all_stores": {
+            "type": "boolean",
+            "title": "Scope All Stores",
+            "default": true
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Store Ids"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
           }
         },
         "type": "object",
@@ -8916,6 +9380,35 @@
           "role": {
             "$ref": "#/components/schemas/UserRole",
             "default": "viewer"
+          },
+          "scope_all_stores": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope All Stores"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Store Ids"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
           }
         },
         "type": "object",
@@ -8942,9 +9435,43 @@
           "role": {
             "$ref": "#/components/schemas/UserRole"
           },
+          "scope_all_stores": {
+            "type": "boolean",
+            "title": "Scope All Stores"
+          },
+          "store_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Store Ids"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
+          },
           "is_active": {
             "type": "boolean",
             "title": "Is Active"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
           },
           "created_at": {
             "type": "string",
@@ -8958,6 +9485,7 @@
           "username",
           "display_name",
           "role",
+          "scope_all_stores",
           "is_active",
           "created_at"
         ],
@@ -8967,6 +9495,7 @@
         "type": "string",
         "enum": [
           "admin",
+          "operator",
           "finance",
           "viewer"
         ],
@@ -9019,6 +9548,47 @@
               }
             ],
             "title": "Password"
+          },
+          "scope_all_stores": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope All Stores"
+          },
+          "store_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Ids"
+          },
+          "default_store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Store Id"
+          },
+          "clear_default_store": {
+            "type": "boolean",
+            "title": "Clear Default Store",
+            "default": false
           }
         },
         "type": "object",

@@ -1,9 +1,11 @@
 import json
+import logging
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.core.decimal_utils import q_money
 from app.core.time_utils import utcnow
@@ -139,6 +141,94 @@ def _load_order_finance_transactions(
     return results
 
 
+class ProfitComputeCache:
+    """In-memory lookup & preloaded transaction cache for fast batch profit recomputation."""
+
+    def __init__(self, db: Session, orders: list[Order]) -> None:
+        ensure_default_fee_rules(db)
+        self.rates: dict[tuple[str, RatePurpose, date | None], tuple[Decimal | None, object, object]] = {}
+        self.costs: dict[tuple[str, str, date | None], tuple[Decimal | None, object]] = {}
+        self.fee_rules: dict[tuple[str, FeeType, date], object] = {}
+        self.tx_by_posting: dict[tuple[str, str], list[FinanceTransaction]] = {}
+        self.siblings_by_order_num: dict[tuple[str, str], list[Order]] = {}
+
+        store_ids = sorted({o.store_id for o in orders})
+        if not store_ids:
+            return
+
+        txs = db.scalars(
+            select(FinanceTransaction).where(
+                FinanceTransaction.store_id.in_(store_ids),
+                FinanceTransaction.is_store_level.is_(False),
+            )
+        ).all()
+        for tx in txs:
+            self.tx_by_posting.setdefault((tx.store_id, tx.posting_number), []).append(tx)
+
+        needed_nums = sorted(
+            {
+                o.order_number
+                for o in orders
+                if o.order_number
+                and o.order_number != o.posting_number
+                and (o.store_id, o.order_number) in self.tx_by_posting
+            }
+        )
+        if needed_nums:
+            sibs = db.scalars(
+                select(Order)
+                .options(selectinload(Order.items))
+                .where(
+                    Order.store_id.in_(store_ids),
+                    Order.order_number.in_(needed_nums),
+                )
+                .order_by(Order.posting_number.asc())
+            ).all()
+            for s in sibs:
+                if s.order_number:
+                    self.siblings_by_order_num.setdefault((s.store_id, s.order_number), []).append(s)
+
+    def get_rate(self, db: Session, currency: str, purpose: RatePurpose, target_date: date | None):
+        key = (currency, purpose, target_date)
+        val = self.rates.get(key)
+        if val is None:
+            val = find_effective_rate(db, currency, purpose, target_date)
+            self.rates[key] = val
+        return val
+
+    def get_cost(self, db: Session, store_id: str, sku: str, target_date: date | None):
+        key = (store_id, sku, target_date)
+        val = self.costs.get(key)
+        if val is None:
+            val = find_effective_cost(db, store_id, sku, target_date)
+            self.costs[key] = val
+        return val
+
+    def get_fee_rule(self, db: Session, store_id: str, fee_type: FeeType, target_date: date):
+        key = (store_id, fee_type, target_date)
+        if key not in self.fee_rules:
+            self.fee_rules[key] = match_fee_rule(db, store_id, fee_type, target_date)
+        return self.fee_rules[key]
+
+    def load_order_txs(self, order: Order) -> list[tuple[FinanceTransaction, Decimal]]:
+        direct_txs = self.tx_by_posting.get((order.store_id, order.posting_number), [])
+        results: list[tuple[FinanceTransaction, Decimal]] = [
+            (tx, Decimal(tx.amount_original)) for tx in direct_txs
+        ]
+        if order.order_number and order.order_number != order.posting_number:
+            order_level_txs = self.tx_by_posting.get((order.store_id, order.order_number), [])
+            if order_level_txs:
+                siblings = list(self.siblings_by_order_num.get((order.store_id, order.order_number), []))
+                if not any(s.id == order.id for s in siblings):
+                    siblings.append(order)
+                    siblings.sort(key=lambda s: s.posting_number)
+                for tx in order_level_txs:
+                    alloc = _allocate_order_level_tx(tx, order, siblings)
+                    if alloc is not None and alloc != 0:
+                        results.append((tx, alloc))
+        return results
+
+
 def derive_lifecycle_stage(order: Order) -> LifecycleStage:
     st = (order.platform_status or "").lower()
     if st in CANCELLED_STATUSES:
@@ -161,14 +251,20 @@ def _convert_to_cny(amount_original: Decimal, currency: str, cny_to_rub: Decimal
     return None
 
 
-def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
+def compute_order_profit(
+    db: Session,
+    order: Order,
+    *,
+    cache: ProfitComputeCache | None = None,
+) -> OrderProfitSnapshot:
     """Compute unified '一单到底' profit snapshot aligned with official Ozon Global / Lotmi FX rules:
     - Goods sales & commission: GOODS rate on order creation date (ordered_date).
     - Acquiring & cross-border estimated services: SERVICES rate on ordered_date.
     - Actual other service accruals (logistics/returns/other): SERVICES rate on accrual_date.
     - Missing cost or rate strictly returns None, never faked as 0.
     """
-    ensure_default_fee_rules(db)
+    if cache is None:
+        ensure_default_fee_rules(db)
     lifecycle = derive_lifecycle_stage(order)
     order_rate_date: date | None = order.ordered_date or order.shipped_date or order.delivered_date
     cost_ref_date: date | None = order.shipped_date or order.ordered_date
@@ -176,11 +272,14 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
     missing_reasons: list[str] = []
     breakdown: list[dict] = []
 
-    goods_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.GOODS, order_rate_date)
-    services_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.SERVICES, order_rate_date)
-
-    # Fetch actual order-level finance transactions (both 3-part posting_number and attributed 2-part order_number)
-    tx_entries = _load_order_finance_transactions(db, order)
+    if cache is not None:
+        goods_rate, _, _ = cache.get_rate(db, "CNY", RatePurpose.GOODS, order_rate_date)
+        services_rate, _, _ = cache.get_rate(db, "CNY", RatePurpose.SERVICES, order_rate_date)
+        tx_entries = cache.load_order_txs(order)
+    else:
+        goods_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.GOODS, order_rate_date)
+        services_rate, _, _ = find_effective_rate(db, "CNY", RatePurpose.SERVICES, order_rate_date)
+        tx_entries = _load_order_finance_transactions(db, order)
 
     sale_txs: list[tuple[FinanceTransaction, Decimal]] = []
     actual_by_cat: dict[str, list[tuple[FinanceTransaction, Decimal]]] = {}
@@ -237,9 +336,12 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
             total_fees_cny_acc += q_money(amt_orig) or Decimal("0")
             return
         if use_goods:
-            rate = goods_rate if target_date == order_rate_date else find_effective_rate(
-                db, "CNY", RatePurpose.GOODS, target_date
-            )[0]
+            if target_date == order_rate_date:
+                rate = goods_rate
+            elif cache is not None:
+                rate = cache.get_rate(db, "CNY", RatePurpose.GOODS, target_date)[0]
+            else:
+                rate = find_effective_rate(db, "CNY", RatePurpose.GOODS, target_date)[0]
             if rate is None:
                 fees_cny_missing = True
                 if "missing_goods_rate" not in missing_reasons:
@@ -247,9 +349,12 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                 return
             converted = _convert_to_cny(amt_orig, curr, rate)
         else:
-            rate = services_rate if target_date == order_rate_date else find_effective_rate(
-                db, "CNY", RatePurpose.SERVICES, target_date
-            )[0]
+            if target_date == order_rate_date:
+                rate = services_rate
+            elif cache is not None:
+                rate = cache.get_rate(db, "CNY", RatePurpose.SERVICES, target_date)[0]
+            else:
+                rate = find_effective_rate(db, "CNY", RatePurpose.SERVICES, target_date)[0]
             if rate is None:
                 fees_cny_missing = True
                 if "missing_services_rate" not in missing_reasons:
@@ -375,7 +480,11 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                     continue
 
             if order_rate_date is not None:
-                rule = match_fee_rule(db, order.store_id, fee_type, order_rate_date)
+                rule = (
+                    cache.get_fee_rule(db, order.store_id, fee_type, order_rate_date)
+                    if cache is not None
+                    else match_fee_rule(db, order.store_id, fee_type, order_rate_date)
+                )
                 if rule is not None:
                     rule_curr = rule.currency.upper()
                     order_curr = order.original_currency.upper()
@@ -425,7 +534,7 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
                             "amount_original": str(est),
                             "currency": est_curr,
                             "source": "rule_estimate",
-                            "formula": f"规则「{rule.name}」({rule.calc_mode.value}: {rule.rate_value})",
+                            "formula": _format_fee_rule_formula(rule),
                         }
                     )
                     continue
@@ -463,7 +572,11 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
     else:
         acc_cost = Decimal("0")
         for item in order.items:
-            unit_cost, cost_ver = find_effective_cost(db, order.store_id, item.sku, cost_ref_date)
+            unit_cost, cost_ver = (
+                cache.get_cost(db, order.store_id, item.sku, cost_ref_date)
+                if cache is not None
+                else find_effective_cost(db, order.store_id, item.sku, cost_ref_date)
+            )
             if unit_cost is None:
                 purchase_cost_cny = None
                 if "missing_cost" not in missing_reasons:
@@ -540,14 +653,18 @@ def compute_order_profit(db: Session, order: Order) -> OrderProfitSnapshot:
 
 
 def recompute_orders_for_sku(db: Session, store_id: str, sku: str) -> int:
-    orders = db.scalars(
-        select(Order)
-        .join(OrderItem, OrderItem.order_id == Order.id)
-        .where(Order.store_id == store_id, OrderItem.sku == sku)
-        .distinct()
-    ).all()
+    orders = list(
+        db.scalars(
+            select(Order)
+            .options(selectinload(Order.items), selectinload(Order.profit_snapshot))
+            .join(OrderItem, OrderItem.order_id == Order.id)
+            .where(Order.store_id == store_id, OrderItem.sku == sku)
+            .distinct()
+        ).all()
+    )
+    cache = ProfitComputeCache(db, orders)
     for order in orders:
-        compute_order_profit(db, order)
+        compute_order_profit(db, order, cache=cache)
     return len(orders)
 
 
@@ -559,17 +676,43 @@ def recompute_orders_incremental(
     batch_limit: int = 500,
 ) -> int:
     """Incrementally recompute only orders affected by a rate or fee-rule change."""
-    stmt = select(Order)
+    stmt = select(Order).options(selectinload(Order.items), selectinload(Order.profit_snapshot))
     if store_id:
         stmt = stmt.where(Order.store_id == store_id)
     if date_from is not None:
         ref_col = func.coalesce(Order.delivered_date, Order.shipped_date, Order.ordered_date)
         stmt = stmt.where(ref_col >= date_from)
 
-    orders = db.scalars(stmt.order_by(Order.ordered_at.desc().nullslast()).limit(batch_limit)).all()
+    orders = list(db.scalars(stmt.order_by(Order.ordered_at.desc().nullslast()).limit(batch_limit)).all())
+    cache = ProfitComputeCache(db, orders)
     for order in orders:
-        compute_order_profit(db, order)
+        compute_order_profit(db, order, cache=cache)
     return len(orders)
+
+
+logger = logging.getLogger(__name__)
+
+
+def run_incremental_recompute_task(
+    bind: Engine | Connection,
+    *,
+    store_id: str | None = None,
+    date_from: date | None = None,
+    batch_limit: int = 500,
+) -> None:
+    """Run incremental order profit recomputation in a standalone background session."""
+    session_factory = sessionmaker(bind=bind, autoflush=False, autocommit=False, expire_on_commit=False)
+    try:
+        with session_factory() as bg_db:
+            recompute_orders_incremental(
+                bg_db,
+                store_id=store_id,
+                date_from=date_from,
+                batch_limit=batch_limit,
+            )
+            bg_db.commit()
+    except Exception:
+        logger.exception("Background incremental order recompute failed")
 
 
 def _estimate_commission_from_items(items: list[OrderItem]) -> Decimal | None:
@@ -583,6 +726,35 @@ def _estimate_commission_from_items(items: list[OrderItem]) -> Decimal | None:
             total += Decimal(item.line_total_original) * Decimal(item.commission_percent) / Decimal("100")
             found = True
     return q_money(total) if found else None
+
+
+def _fmt_rule_num(val: Decimal | None) -> str:
+    if val is None:
+        return ""
+    s = f"{Decimal(val):.4f}".rstrip("0").rstrip(".")
+    return s or "0"
+
+
+def _format_fee_rule_formula(rule: object) -> str:
+    rate_str = _fmt_rule_num(getattr(rule, "rate_value", None))
+    curr = str(getattr(rule, "currency", "RUB") or "RUB").upper()
+    mode = getattr(rule, "calc_mode", None)
+    if mode == FeeCalcMode.fixed_per_unit:
+        desc = f"每件 {rate_str} {curr}"
+    elif mode == FeeCalcMode.percent_with_clamp:
+        lo = getattr(rule, "min_per_unit", None)
+        hi = getattr(rule, "max_per_unit", None)
+        if lo is not None and hi is not None:
+            desc = f"按销售额 {rate_str}%，单件 {_fmt_rule_num(lo)}–{_fmt_rule_num(hi)} {curr}"
+        elif lo is not None:
+            desc = f"按销售额 {rate_str}%，单件最低 {_fmt_rule_num(lo)} {curr}"
+        elif hi is not None:
+            desc = f"按销售额 {rate_str}%，单件最高 {_fmt_rule_num(hi)} {curr}"
+        else:
+            desc = f"按销售额 {rate_str}%"
+    else:
+        desc = f"按销售额 {rate_str}%"
+    return f"规则「{getattr(rule, 'name', '')}」（{desc}）"
 
 
 def _fee_label(cat: str) -> str:

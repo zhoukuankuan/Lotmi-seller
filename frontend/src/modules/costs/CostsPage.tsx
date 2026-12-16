@@ -21,8 +21,8 @@ import { formatMoney } from '@/shared/utils/cn';
 type SkuRow = components['schemas']['SkuCatalogItemResponse'];
 
 export function CostsPage() {
-  const { user } = useAuth();
-  const canWrite = user?.role === 'admin' || user?.role === 'finance';
+  const { permissions } = useAuth();
+  const canWrite = permissions.canMutateCosts;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();

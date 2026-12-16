@@ -15,7 +15,7 @@ export interface MonthlyTrendDatum {
   month: string;
   sales: number;
   profit: number;
-  expense: number;
+  expense?: number;
 }
 
 function formatAxisCompact(val: number): string {
@@ -104,10 +104,12 @@ export function MonthlyTrendChart({
                       <span className="text-muted-foreground">订单毛利率</span>
                       <span className="font-mono-num text-foreground">{margin}</span>
                     </div>
-                    <div className="flex items-center justify-between gap-4 border-t border-border pt-1.5">
-                      <span className="text-muted-foreground">站外支出</span>
-                      <span className="font-mono-num text-amber-700">{formatMoney(row.expense)}</span>
-                    </div>
+                    {row.expense !== undefined ? (
+                      <div className="flex items-center justify-between gap-4 border-t border-border pt-1.5">
+                        <span className="text-muted-foreground">站外支出</span>
+                        <span className="font-mono-num text-amber-700">{formatMoney(row.expense)}</span>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               );

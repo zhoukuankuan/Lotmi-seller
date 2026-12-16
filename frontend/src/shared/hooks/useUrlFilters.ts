@@ -1,8 +1,12 @@
 import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-const SAVED_STORE_KEY = 'lotmi:selected_store_id';
+const SAVED_STORE_PREFIX = 'lotmi:selected_store_id';
 const ALL_STORES_SENTINEL = '__ALL__';
+
+export function getSavedStoreKey(userId?: string | null): string {
+  return `${SAVED_STORE_PREFIX}:${userId || 'anon'}`;
+}
 
 export function useUrlFilters() {
   const [params, setParams] = useSearchParams();
@@ -26,47 +30,64 @@ export function useUrlFilters() {
 }
 
 /**
- * Syncs store_id with URL query params, remembers selection per browser,
- * and defaults to the first store when no prior choice was saved.
+ * Syncs store_id with URL query params, isolates remembered selection per user,
+ * honors user.default_store_id, and falls back to the first store.
  */
-export function useRememberedStore(stores?: Array<{ id: string }>) {
+export function useRememberedStore(
+  stores?: Array<{ id: string }>,
+  userId?: string | null,
+  defaultStoreId?: string | null,
+) {
   const { params, set } = useUrlFilters();
   const urlStoreId = params.get('store_id');
+  const storageKey = getSavedStoreKey(userId);
 
   useEffect(() => {
-    if (urlStoreId !== null) return;
-    try {
-      const saved = window.localStorage.getItem(SAVED_STORE_KEY);
-      if (saved === ALL_STORES_SENTINEL) return;
-      if (saved) {
-        if (!stores || stores.some((s) => s.id === saved)) {
-          set({ store_id: saved });
-          return;
-        }
+    if (!stores || stores.length === 0) return;
+
+    // If URL carries a store_id the user does not have access to, clear/correct it
+    if (urlStoreId !== null) {
+      if (urlStoreId && !stores.some((s) => s.id === urlStoreId)) {
+        const fallbackId =
+          defaultStoreId && stores.some((s) => s.id === defaultStoreId) ? defaultStoreId : stores[0].id;
+        set({ store_id: fallbackId });
       }
-      if (stores && stores.length > 0) {
-        const firstId = stores[0].id;
-        window.localStorage.setItem(SAVED_STORE_KEY, firstId);
-        set({ store_id: firstId });
-      }
-    } catch {
-      if (stores && stores.length > 0) {
-        set({ store_id: stores[0].id });
-      }
+      return;
     }
-  }, [urlStoreId, stores, set]);
+
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (saved === ALL_STORES_SENTINEL) return;
+      if (saved && stores.some((s) => s.id === saved)) {
+        set({ store_id: saved });
+        return;
+      }
+      if (defaultStoreId && stores.some((s) => s.id === defaultStoreId)) {
+        window.localStorage.setItem(storageKey, defaultStoreId);
+        set({ store_id: defaultStoreId });
+        return;
+      }
+      const firstId = stores[0].id;
+      window.localStorage.setItem(storageKey, firstId);
+      set({ store_id: firstId });
+    } catch {
+      const fallbackId =
+        defaultStoreId && stores.some((s) => s.id === defaultStoreId) ? defaultStoreId : stores[0].id;
+      set({ store_id: fallbackId });
+    }
+  }, [urlStoreId, stores, storageKey, defaultStoreId, set]);
 
   const setStoreId = useCallback(
     (value: string) => {
       try {
-        if (value) window.localStorage.setItem(SAVED_STORE_KEY, value);
-        else window.localStorage.setItem(SAVED_STORE_KEY, ALL_STORES_SENTINEL);
+        if (value) window.localStorage.setItem(storageKey, value);
+        else window.localStorage.setItem(storageKey, ALL_STORES_SENTINEL);
       } catch {
         // Ignore storage errors
       }
       set({ store_id: value || null });
     },
-    [set],
+    [set, storageKey],
   );
 
   return { storeId: urlStoreId || '', setStoreId };

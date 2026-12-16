@@ -25,6 +25,7 @@ export const QUICK_PLATFORMS = ['1688', '拼多多', '淘宝', '工厂直采'] a
 export function LedgerEntryCard({
   amountRef,
   stores,
+  requireStore = false,
   businessDate,
   entryStoreId,
   direction,
@@ -48,6 +49,7 @@ export function LedgerEntryCard({
 }: {
   amountRef: RefObject<HTMLInputElement | null>;
   stores: Array<{ id: string; name: string }>;
+  requireStore?: boolean;
   businessDate: string;
   entryStoreId: string;
   direction: 'outflow' | 'inflow';
@@ -125,7 +127,7 @@ export function LedgerEntryCard({
             <label className="mb-1.5 block text-xs font-medium text-muted-foreground">归属店铺</label>
             <AntSelect
               showSearch
-              allowClear
+              allowClear={!requireStore}
               placeholder="选择店铺"
               value={entryStoreId || undefined}
               onChange={(v) => onStoreChange(v || '')}

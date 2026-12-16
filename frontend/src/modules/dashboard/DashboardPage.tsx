@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient } from '@/shared/api/client';
 import { useStoreSelection } from '@/shared/hooks/useStores';
 import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
@@ -12,8 +13,10 @@ import { Card, StatCard } from '@/shared/ui/Card';
 import { MonthlyTrendChart, type MonthlyTrendDatum } from '@/shared/ui/Chart';
 import { PageLayout } from '@/shared/ui/PageLayout';
 import { formatMoney } from '@/shared/utils/cn';
+import { SkuHighlightsRow } from './components/SkuHighlightsRow';
 
 export function DashboardPage() {
+  const { permissions } = useAuth();
   const navigate = useNavigate();
   const { get, set } = useUrlFilters();
   const periodMonth = get('month', dayjs().format('YYYY-MM'));
@@ -32,13 +35,18 @@ export function DashboardPage() {
   });
 
   const ov = overviewQuery.data;
-  const compProfit = ov?.comprehensive_net_profit_cny ? Number(ov.comprehensive_net_profit_cny) : null;
   const orderSales = ov?.order_sales_cny ? Number(ov.order_sales_cny) : 0;
   const orderProfit = ov?.order_profit_cny ? Number(ov.order_profit_cny) : null;
   const settlementProfit = ov?.settlement_profit_cny ? Number(ov.settlement_profit_cny) : null;
+  const fxDiff = ov?.fx_payout_diff_cny !== null && ov?.fx_payout_diff_cny !== undefined
+    ? Number(ov.fx_payout_diff_cny)
+    : null;
+  const inTransitProfit = ov?.in_transit_profit_cny ? Number(ov.in_transit_profit_cny) : 0;
 
   const netMarginText =
-    compProfit !== null && orderSales > 0 ? `${((compProfit / orderSales) * 100).toFixed(1)}%` : null;
+    settlementProfit !== null && orderSales > 0
+      ? `${((settlementProfit / orderSales) * 100).toFixed(1)}%`
+      : null;
 
   const monthStart = dayjs(`${periodMonth}-01`).startOf('month').format('YYYY-MM-DD');
   const monthEnd = dayjs(`${periodMonth}-01`).endOf('month').format('YYYY-MM-DD');
@@ -50,7 +58,6 @@ export function DashboardPage() {
         month: t.month,
         sales: Number(t.order_sales_cny) || 0,
         profit: Number(t.order_profit_cny) || 0,
-        expense: Number(t.operating_expense_cny) || 0,
       })),
     [ov?.trend],
   );
@@ -84,21 +91,36 @@ export function DashboardPage() {
         </>
       }
     >
-      {/* Layer 1: 4-Column Executive KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Layer 1: 2-Column Executive KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2">
         <StatCard
           prominent
-          label={`综合净利润 (${periodMonth})`}
-          value={formatMoney(ov?.comprehensive_net_profit_cny)}
-          tone={compProfit !== null && compProfit < 0 ? 'rose' : 'neutral'}
-          badge={
-            netMarginText ? (
-              <Badge tone={compProfit !== null && compProfit < 0 ? 'rose' : 'emerald'}>
-                净利率 {netMarginText}
-              </Badge>
-            ) : null
+          label={
+            <span className="inline-flex items-center gap-1">
+              平台净利润 ({periodMonth})
+              {permissions.canAccessPath('/settlement') ? (
+                <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
+              ) : null}
+            </span>
           }
-          subtext="平台净利润 − 站外日常支出"
+          value={formatMoney(ov?.settlement_profit_cny)}
+          tone={settlementProfit !== null && settlementProfit < 0 ? 'rose' : 'emerald'}
+          badge={
+            <span className="inline-flex items-center gap-1.5">
+              {netMarginText ? (
+                <Badge tone={settlementProfit !== null && settlementProfit < 0 ? 'rose' : 'emerald'}>
+                  净利率 {netMarginText}
+                </Badge>
+              ) : null}
+              <Badge tone="neutral">成本 {ov?.settlement_coverage_pct ?? '100.0'}%</Badge>
+            </span>
+          }
+          subtext="已扣平台扣费、广告杂费与商品成本"
+          onClick={
+            permissions.canAccessPath('/settlement')
+              ? () => navigate(`/settlement?month=${periodMonth}${storeQueryParam}`)
+              : undefined
+          }
         />
 
         <StatCard
@@ -118,32 +140,82 @@ export function DashboardPage() {
           }
           onClick={() => navigate(`/orders?date_from=${monthStart}&date_to=${monthEnd}${storeQueryParam}`)}
         />
+      </div>
 
+      {/* Layer 1.5: Payouts, In-Transit Estimate & Returns Strip */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label={
             <span className="inline-flex items-center gap-1">
-              平台净利润
-              <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
+              回款实到 ({periodMonth})
+              {permissions.canAccessPath('/settlement') ? (
+                <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
+              ) : null}
             </span>
           }
-          value={formatMoney(ov?.settlement_profit_cny)}
-          tone={settlementProfit !== null && settlementProfit < 0 ? 'rose' : 'emerald'}
-          badge={<Badge tone="neutral">成本 {ov?.settlement_coverage_pct ?? '100.0'}%</Badge>}
-          subtext="已扣广告与平台杂费"
-          onClick={() => navigate(`/settlement?month=${periodMonth}${storeQueryParam}`)}
+          value={formatMoney(ov?.confirmed_payout_cny)}
+          tone="neutral"
+          badge={
+            fxDiff !== null ? (
+              <Badge tone={fxDiff < 0 ? 'rose' : 'emerald'}>
+                汇兑 {fxDiff > 0 ? '+' : ''}
+                {formatMoney(ov?.fx_payout_diff_cny)}
+              </Badge>
+            ) : (
+              <Badge tone="neutral">待核对汇兑</Badge>
+            )
+          }
+          subtext={
+            <span className="font-mono-num">
+              平台应结 {formatMoney(ov?.net_accrual_cny)}
+            </span>
+          }
+          onClick={
+            permissions.canAccessPath('/settlement')
+              ? () => navigate(`/settlement?month=${periodMonth}&tab=payouts${storeQueryParam}`)
+              : undefined
+          }
         />
 
         <StatCard
           label={
             <span className="inline-flex items-center gap-1">
-              站外日常支出
+              当前在途预估毛利
               <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
             </span>
           }
-          value={formatMoney(ov?.operating_expense_cny)}
-          tone="amber"
-          subtext="不含采购货款与备用金调拨"
-          onClick={() => navigate(`/ledger?date_from=${monthStart}&date_to=${monthEnd}`)}
+          value={formatMoney(ov?.in_transit_profit_cny)}
+          tone={inTransitProfit < 0 ? 'rose' : 'neutral'}
+          badge={<Badge tone="neutral">{ov?.in_transit_count ?? 0} 单在途</Badge>}
+          subtext={
+            <span className="font-mono-num">
+              预估销售额 {formatMoney(ov?.in_transit_sales_cny)}
+              {ov?.in_transit_incomplete_count ? ` · ${ov.in_transit_incomplete_count} 单缺项` : ''}
+            </span>
+          }
+          onClick={() => navigate(`/orders?date_axis=shipped&lifecycle=in_transit${storeQueryParam}`)}
+        />
+
+        <StatCard
+          label={
+            <span className="inline-flex items-center gap-1">
+              本月退货 / 取消
+              <ArrowUpRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100" />
+            </span>
+          }
+          value={`${ov?.returned_count ?? 0} 单`}
+          tone={(ov?.returned_count ?? 0) > 0 ? 'amber' : 'neutral'}
+          badge={<Badge tone="neutral">含售后退回</Badge>}
+          subtext={
+            <span className="font-mono-num">
+              退货/取消平台扣费 {formatMoney(ov?.returned_fee_cny)}
+            </span>
+          }
+          onClick={() =>
+            navigate(
+              `/orders?date_axis=ordered&date_from=${monthStart}&date_to=${monthEnd}&lifecycle=cancelled_or_returned${storeQueryParam}`,
+            )
+          }
         />
       </div>
 
@@ -214,14 +286,16 @@ export function DashboardPage() {
                       <div className="mt-0.5 text-xs text-muted-foreground">{item.count} 项待处理</div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(item.target_path)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"
-                  >
-                    {item.action_label}
-                    <ArrowRight className="h-3 w-3" />
-                  </button>
+                  {permissions.canAccessPath(item.target_path) ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(item.target_path)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                    >
+                      {item.action_label}
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : null}
                 </div>
               ))
             )}
@@ -252,14 +326,16 @@ export function DashboardPage() {
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>{item.title}</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => navigate(item.target_path)}
-                        className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
-                      >
-                        查看
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
+                      {permissions.canAccessPath(item.target_path) ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate(item.target_path)}
+                          className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                          查看
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -268,6 +344,16 @@ export function DashboardPage() {
           ) : null}
         </Card>
       </div>
+
+      {/* Layer 3: SKU Profit Top 5 & Loss / High-Return Alerts */}
+      <SkuHighlightsRow
+        topProfitSkus={ov?.top_profit_skus ?? []}
+        alertSkus={ov?.alert_skus ?? []}
+        monthStart={monthStart}
+        monthEnd={monthEnd}
+        storeQueryParam={storeQueryParam}
+        showStoreTag={!storeId}
+      />
     </PageLayout>
   );
 }

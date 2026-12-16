@@ -124,6 +124,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/login-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Login Logs */
+        get: operations["list_login_logs_api_users_login_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -568,6 +585,23 @@ export interface paths {
         put?: never;
         /** Recompute All Orders */
         post: operations["recompute_all_orders_api_orders_recompute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/orders/recompute/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Recompute Status */
+        get: operations["get_recompute_status_api_orders_recompute__job_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1145,10 +1179,88 @@ export interface components {
             operating_expense_cny: string;
             /** Comprehensive Net Profit Cny */
             comprehensive_net_profit_cny: string | null;
+            /** Net Accrual Cny */
+            net_accrual_cny?: string | null;
+            /**
+             * Confirmed Payout Cny
+             * @default 0.00
+             */
+            confirmed_payout_cny: string;
+            /** Fx Payout Diff Cny */
+            fx_payout_diff_cny?: string | null;
+            /**
+             * In Transit Count
+             * @default 0
+             */
+            in_transit_count: number;
+            /**
+             * In Transit Sales Cny
+             * @default 0.00
+             */
+            in_transit_sales_cny: string;
+            /**
+             * In Transit Profit Cny
+             * @default 0.00
+             */
+            in_transit_profit_cny: string;
+            /**
+             * In Transit Incomplete Count
+             * @default 0
+             */
+            in_transit_incomplete_count: number;
+            /**
+             * Returned Count
+             * @default 0
+             */
+            returned_count: number;
+            /**
+             * Returned Fee Cny
+             * @default 0.00
+             */
+            returned_fee_cny: string;
+            /**
+             * Top Profit Skus
+             * @default []
+             */
+            top_profit_skus: components["schemas"]["DashboardSkuHighlightItem"][];
+            /**
+             * Alert Skus
+             * @default []
+             */
+            alert_skus: components["schemas"]["DashboardSkuHighlightItem"][];
             /** Exceptions */
             exceptions: components["schemas"]["ExceptionTodoItem"][];
             /** Trend */
             trend: components["schemas"]["MonthlyTrendPoint"][];
+        };
+        /** DashboardSkuHighlightItem */
+        DashboardSkuHighlightItem: {
+            /** Store Id */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Sku */
+            sku: string;
+            /** Product Name */
+            product_name: string;
+            /** Order Count */
+            order_count: number;
+            /** Units Sold */
+            units_sold: number;
+            /** Returned Count */
+            returned_count: number;
+            /** Return Rate Pct */
+            return_rate_pct: string;
+            /** Sales Cny */
+            sales_cny: string;
+            /** Net Profit Cny */
+            net_profit_cny: string | null;
+            /** Margin Pct */
+            margin_pct: string | null;
+            /** Is Loss */
+            is_loss: boolean;
+            /** Is High Return */
+            is_high_return: boolean;
         };
         /** ExceptionTodoItem */
         ExceptionTodoItem: {
@@ -1447,6 +1559,26 @@ export interface components {
          * @enum {string}
          */
         LifecycleStage: "pending_shipment" | "in_transit" | "fulfilled" | "cancelled_or_returned";
+        /** LoginLogResponse */
+        LoginLogResponse: {
+            /** Id */
+            id: string;
+            /** Username */
+            username: string;
+            /** Action */
+            action: string;
+            /** Status */
+            status: string;
+            /** Ip Address */
+            ip_address?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Username */
@@ -1719,6 +1851,17 @@ export interface components {
              * @default 0.00
              */
             net_profit_after_store_fees_cny: string;
+        };
+        /** PaginatedResponse[LoginLogResponse] */
+        PaginatedResponse_LoginLogResponse_: {
+            /** Items */
+            items: components["schemas"]["LoginLogResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
         };
         /** PaginatedResponse[RateResponse] */
         PaginatedResponse_RateResponse_: {
@@ -2014,6 +2157,23 @@ export interface components {
             currency: string;
             /** Top Diffs */
             top_diffs?: components["schemas"]["RealizationDiffPosting"][];
+        };
+        /** RecomputeStatusResponse */
+        RecomputeStatusResponse: {
+            /** Job Id */
+            job_id: string;
+            /** Status */
+            status: string;
+            /** Phase */
+            phase: string;
+            /** Total */
+            total: number;
+            /** Processed */
+            processed: number;
+            /** Progress Pct */
+            progress_pct: number;
+            /** Error */
+            error?: string | null;
         };
         /** SettlementChecklistItem */
         SettlementChecklistItem: {
@@ -2532,6 +2692,15 @@ export interface components {
             /** Display Name */
             display_name: string;
             role: components["schemas"]["UserRole"];
+            /**
+             * Scope All Stores
+             * @default true
+             */
+            scope_all_stores: boolean;
+            /** Store Ids */
+            store_ids?: string[];
+            /** Default Store Id */
+            default_store_id?: string | null;
         };
         /** UserCreateRequest */
         UserCreateRequest: {
@@ -2546,6 +2715,12 @@ export interface components {
             password: string;
             /** @default viewer */
             role: components["schemas"]["UserRole"];
+            /** Scope All Stores */
+            scope_all_stores?: boolean | null;
+            /** Store Ids */
+            store_ids?: string[];
+            /** Default Store Id */
+            default_store_id?: string | null;
         };
         /** UserResponse */
         UserResponse: {
@@ -2556,8 +2731,16 @@ export interface components {
             /** Display Name */
             display_name: string;
             role: components["schemas"]["UserRole"];
+            /** Scope All Stores */
+            scope_all_stores: boolean;
+            /** Store Ids */
+            store_ids?: string[];
+            /** Default Store Id */
+            default_store_id?: string | null;
             /** Is Active */
             is_active: boolean;
+            /** Last Login At */
+            last_login_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -2568,7 +2751,7 @@ export interface components {
          * UserRole
          * @enum {string}
          */
-        UserRole: "admin" | "finance" | "viewer";
+        UserRole: "admin" | "operator" | "finance" | "viewer";
         /** UserUpdateRequest */
         UserUpdateRequest: {
             /** Display Name */
@@ -2578,6 +2761,17 @@ export interface components {
             is_active?: boolean | null;
             /** Password */
             password?: string | null;
+            /** Scope All Stores */
+            scope_all_stores?: boolean | null;
+            /** Store Ids */
+            store_ids?: string[] | null;
+            /** Default Store Id */
+            default_store_id?: string | null;
+            /**
+             * Clear Default Store
+             * @default false
+             */
+            clear_default_store: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -2819,10 +3013,45 @@ export interface operations {
             };
         };
     };
+    list_login_logs_api_users_login_logs_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                status?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_LoginLogResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_users_api_users_get: {
         parameters: {
             query?: {
                 q?: string | null;
+                role?: components["schemas"]["UserRole"] | null;
                 page?: number;
                 page_size?: number;
             };
@@ -3860,9 +4089,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RecomputeStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recompute_status_api_orders_recompute__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecomputeStatusResponse"];
                 };
             };
             /** @description Validation Error */

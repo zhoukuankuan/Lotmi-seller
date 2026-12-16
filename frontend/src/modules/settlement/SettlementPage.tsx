@@ -22,9 +22,9 @@ import { SettlementSummaryCard } from './components/SettlementSummaryCard';
 type DetailTab = 'cogs' | 'reconcile';
 
 export function SettlementPage() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
-  const canWrite = user?.role === 'admin' || user?.role === 'finance';
+  const { permissions } = useAuth();
+  const isAdmin = permissions.canUnlockPeriod;
+  const canWrite = permissions.canMutateSettlement;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set } = useUrlFilters();

@@ -49,11 +49,21 @@ def is_period_locked(db: Session, store_id: str, period_month: str) -> bool:
     return bool(lock and lock.is_locked)
 
 
+def _target_store_ids(store_id: str | None, store_ids: list[str] | None) -> list[str] | None:
+    if store_ids is not None:
+        return store_ids
+    if store_id:
+        return [store_id]
+    return None
+
+
 def compute_weighted_payout_rate(
     db: Session,
     store_id: str | None,
     period_month: str,
     currency: str = "RUB",
+    *,
+    store_ids: list[str] | None = None,
 ) -> tuple[Decimal | None, str, bool]:
     """Return (rate_to_rub, source, is_estimated). 1 CNY = rate_to_rub RUB."""
     start_d, end_d = month_to_date_range(period_month)
@@ -73,8 +83,9 @@ def compute_weighted_payout_rate(
         PayoutRecord.currency == curr,
         PayoutRecord.confirmed_cny.is_not(None),
     )
-    if store_id:
-        stmt = stmt.where(PayoutRecord.store_id == store_id)
+    target_ids = _target_store_ids(store_id, store_ids)
+    if target_ids is not None:
+        stmt = stmt.where(PayoutRecord.store_id.in_(target_ids))
     payouts = db.scalars(stmt).all()
 
     sum_orig = sum((Decimal(p.amount_original) for p in payouts), Decimal("0"))
@@ -408,6 +419,7 @@ def list_accrual_transactions_paged(
     *,
     period_month: str,
     store_id: str | None = None,
+    store_ids: list[str] | None = None,
     group_key: str | None = None,
     operation_type: str | None = None,
     scope: str | None = None,
@@ -432,8 +444,9 @@ def list_accrual_transactions_paged(
                 )
             )
         )
-    if store_id:
-        conds.append(FinanceTransaction.store_id == store_id)
+    target_ids = _target_store_ids(store_id, store_ids)
+    if target_ids is not None:
+        conds.append(FinanceTransaction.store_id.in_(target_ids))
     if group_key:
         conds.append(_fee_group_sql_condition(group_key))
     if op_val:
@@ -545,16 +558,23 @@ def list_accrual_transactions_paged(
     }
 
 
-def build_monthly_settlement(db: Session, period_month: str, store_id: str | None = None) -> dict:
+def build_monthly_settlement(
+    db: Session,
+    period_month: str,
+    store_id: str | None = None,
+    *,
+    store_ids: list[str] | None = None,
+) -> dict:
     start_d, end_d = month_to_date_range(period_month)
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
+    target_ids = _target_store_ids(store_id, store_ids)
 
     tx_stmt = select(FinanceTransaction).where(
         FinanceTransaction.accrual_date >= start_d,
         FinanceTransaction.accrual_date <= end_d,
     )
-    if store_id:
-        tx_stmt = tx_stmt.where(FinanceTransaction.store_id == store_id)
+    if target_ids is not None:
+        tx_stmt = tx_stmt.where(FinanceTransaction.store_id.in_(target_ids))
     txs = db.scalars(tx_stmt).all()
 
     order_sales = Decimal("0")
@@ -635,13 +655,15 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
             for gkey, glabel in OZON_FEE_GROUPS
         ],
     }
-    fx_rate, fx_source, is_est_rate = compute_weighted_payout_rate(db, store_id, period_month, "RUB")
+    fx_rate, fx_source, is_est_rate = compute_weighted_payout_rate(
+        db, store_id, period_month, "RUB", store_ids=target_ids
+    )
     net_accrual_cny = q_money(net_accrual_orig / fx_rate) if (fx_rate and fx_rate > 0) else None
 
     # COGS vouchers
     cogs_stmt = select(CogsEntry).where(CogsEntry.recognition_month == period_month)
-    if store_id:
-        cogs_stmt = cogs_stmt.where(CogsEntry.store_id == store_id)
+    if target_ids is not None:
+        cogs_stmt = cogs_stmt.where(CogsEntry.store_id.in_(target_ids))
     cogs_rows = db.scalars(cogs_stmt.order_by(CogsEntry.status.desc(), CogsEntry.posting_number.asc())).all()
 
     accounted_cogs = Decimal("0")
@@ -671,8 +693,8 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
             CogsEntry.recognition_month < period_month,
             CogsEntry.status == CogsStatus.locked,
         )
-        if store_id:
-            earlier_stmt = earlier_stmt.where(CogsEntry.store_id == store_id)
+        if target_ids is not None:
+            earlier_stmt = earlier_stmt.where(CogsEntry.store_id.in_(target_ids))
         earlier_locked = set(db.scalars(earlier_stmt).all())
         uncovered_sale_postings -= earlier_locked
 
@@ -708,8 +730,8 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
             ),
         ),
     )
-    if store_id:
-        p_stmt = p_stmt.where(PayoutRecord.store_id == store_id)
+    if target_ids is not None:
+        p_stmt = p_stmt.where(PayoutRecord.store_id.in_(target_ids))
     month_payouts = db.scalars(p_stmt).all()
     confirmed_payout_cny = sum((Decimal(p.confirmed_cny) for p in month_payouts if p.confirmed_cny), Decimal("0"))
     pending_payout_cny_cnt = sum(1 for p in month_payouts if p.confirmed_cny is None)
@@ -724,14 +746,14 @@ def build_monthly_settlement(db: Session, period_month: str, store_id: str | Non
         SettlementStatement.period_end >= start_d,
         SettlementStatement.period_begin <= end_d,
     )
-    if store_id:
-        st_stmt = st_stmt.where(SettlementStatement.store_id == store_id)
+    if target_ids is not None:
+        st_stmt = st_stmt.where(SettlementStatement.store_id.in_(target_ids))
     statements = db.scalars(st_stmt.order_by(SettlementStatement.period_begin.desc())).all()
 
     # Realization formal report diff
     rl_stmt = select(RealizationReportLine).where(RealizationReportLine.period_month == period_month)
-    if store_id:
-        rl_stmt = rl_stmt.where(RealizationReportLine.store_id == store_id)
+    if target_ids is not None:
+        rl_stmt = rl_stmt.where(RealizationReportLine.store_id.in_(target_ids))
     rl_rows = db.scalars(rl_stmt).all()
     realization_diff = None
     if rl_rows:
@@ -940,7 +962,7 @@ def _append_order_fee_detail_sheet(
     db: Session,
     *,
     period_month: str,
-    store_id: str | None,
+    store_ids: list[str] | None,
     txs: list[FinanceTransaction],
     cogs_entries: list[dict],
     fx_rate: Decimal | None,
@@ -987,16 +1009,16 @@ def _append_order_fee_detail_sheet(
 
     for chunk in _chunked(all_pnums):
         o_stmt = select(Order).options(selectinload(Order.profit_snapshot)).where(Order.posting_number.in_(chunk))
-        if store_id:
-            o_stmt = o_stmt.where(Order.store_id == store_id)
+        if store_ids is not None:
+            o_stmt = o_stmt.where(Order.store_id.in_(store_ids))
         for o in db.scalars(o_stmt).all():
             order_map[(o.store_id, o.posting_number)] = o
 
         on_stmt = select(Order.store_id, Order.order_number, Order.fulfillment_type).where(
             Order.order_number.in_(chunk)
         )
-        if store_id:
-            on_stmt = on_stmt.where(Order.store_id == store_id)
+        if store_ids is not None:
+            on_stmt = on_stmt.where(Order.store_id.in_(store_ids))
         for sid, onum, ftype in db.execute(on_stmt).all():
             if onum and ftype:
                 order_num_fulfill.setdefault((sid, onum), set()).add(
@@ -1014,8 +1036,8 @@ def _append_order_fee_detail_sheet(
             )
             .distinct()
         )
-        if store_id:
-            es_stmt = es_stmt.where(FinanceTransaction.store_id == store_id)
+        if store_ids is not None:
+            es_stmt = es_stmt.where(FinanceTransaction.store_id.in_(store_ids))
         for sid, pnum in db.execute(es_stmt).all():
             if pnum:
                 earlier_sale_keys.add((sid, pnum))
@@ -1029,8 +1051,8 @@ def _append_order_fee_detail_sheet(
             )
             .distinct()
         )
-        if store_id:
-            ec_stmt = ec_stmt.where(CogsEntry.store_id == store_id)
+        if store_ids is not None:
+            ec_stmt = ec_stmt.where(CogsEntry.store_id.in_(store_ids))
         for sid, pnum in db.execute(ec_stmt).all():
             earlier_cogs_keys.add((sid, pnum))
 
@@ -1214,9 +1236,16 @@ def _classify_tx_for_export(tx: FinanceTransaction) -> tuple[str, str, str]:
     return classified.bucket, classified.label_zh, scope_zh
 
 
-def export_settlement_workbook(db: Session, period_month: str, store_id: str | None = None) -> bytes:
+def export_settlement_workbook(
+    db: Session,
+    period_month: str,
+    store_id: str | None = None,
+    *,
+    store_ids: list[str] | None = None,
+) -> bytes:
     """Export 5-sheet formatted Excel workbook for monthly settlement reconciliation."""
-    data = build_monthly_settlement(db, period_month, store_id)
+    target_ids = _target_store_ids(store_id, store_ids)
+    data = build_monthly_settlement(db, period_month, store_id, store_ids=target_ids)
     start_d, end_d = month_to_date_range(period_month)
     store_names = dict(db.execute(select(Store.id, Store.name)).all())
 
@@ -1224,8 +1253,8 @@ def export_settlement_workbook(db: Session, period_month: str, store_id: str | N
         FinanceTransaction.accrual_date >= start_d,
         FinanceTransaction.accrual_date <= end_d,
     )
-    if store_id:
-        tx_stmt = tx_stmt.where(FinanceTransaction.store_id == store_id)
+    if target_ids is not None:
+        tx_stmt = tx_stmt.where(FinanceTransaction.store_id.in_(target_ids))
     txs = list(db.scalars(tx_stmt.order_by(FinanceTransaction.accrual_date.desc())).all())
 
     wb = Workbook()
@@ -1234,7 +1263,12 @@ def export_settlement_workbook(db: Session, period_month: str, store_id: str | N
     assert ws1 is not None
     ws1.title = "月度结算汇总"
     orig_curr = data.get("accrual_currency") or "RUB"
-    store_label = store_names.get(store_id, store_id) if store_id else "全部店铺"
+    if store_id:
+        store_label = store_names.get(store_id, store_id)
+    elif target_ids is not None:
+        store_label = "全部授权店铺"
+    else:
+        store_label = "全部店铺"
     fx_source_zh = _FX_SOURCE_ZH.get(data["fx_rate_source"], data["fx_rate_source"])
     payout_detail = next((c["detail"] for c in data.get("checklist", []) if c.get("key") == "payout"), "")
     net_orig_dec = (
@@ -1361,7 +1395,7 @@ def export_settlement_workbook(db: Session, period_month: str, store_id: str | N
         wb,
         db,
         period_month=period_month,
-        store_id=store_id,
+        store_ids=target_ids,
         txs=txs,
         cogs_entries=data["cogs_entries"],
         fx_rate=fx_rate_dec,
@@ -1520,14 +1554,16 @@ def list_cogs_entries_paged(
     *,
     period_month: str,
     store_id: str | None = None,
+    store_ids: list[str] | None = None,
     search: str | None = None,
     status: str | None = None,
     page: int = 1,
     page_size: int = 30,
 ) -> dict:
     stmt = select(CogsEntry).where(CogsEntry.recognition_month == period_month)
-    if store_id:
-        stmt = stmt.where(CogsEntry.store_id == store_id)
+    target_ids = _target_store_ids(store_id, store_ids)
+    if target_ids is not None:
+        stmt = stmt.where(CogsEntry.store_id.in_(target_ids))
     if status in {"pending_cost", "locked"}:
         stmt = stmt.where(CogsEntry.status == CogsStatus(status))
     if search and search.strip():

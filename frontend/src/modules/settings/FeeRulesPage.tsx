@@ -15,11 +15,13 @@ import { FeeRuleModal } from './components/SettingsModals';
 type FeeRuleItem = components['schemas']['FeeRuleResponse'];
 
 export function FeeRulesPage() {
-  const { user } = useAuth();
-  const canWriteRules = user?.role === 'admin' || user?.role === 'finance';
+  const { user, permissions } = useAuth();
+  const canWriteRules = permissions.canMutateFeeRules;
+  const canManageGlobal = permissions.canManageGlobalFeeRules;
   const qc = useQueryClient();
 
   const [msg, setMsg] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [ruleModal, setRuleModal] = useState(false);
   const [editingRule, setEditingRule] = useState<FeeRuleItem | null>(null);
   const [ruleStoreId, setRuleStoreId] = useState('');
@@ -49,7 +51,7 @@ export function FeeRulesPage() {
 
   const openCreateRule = () => {
     setEditingRule(null);
-    setRuleStoreId('');
+    setRuleStoreId(canManageGlobal ? '' : user?.default_store_id || stores[0]?.id || '');
     setRuleName('');
     setFeeType('logistics');
     setCalcMode('fixed_per_unit');
@@ -58,6 +60,7 @@ export function FeeRulesPage() {
     setMaxUnit('');
     setRuleCurrency('RUB');
     setRuleNote('');
+    setModalError(null);
     setRuleModal(true);
   };
 
@@ -72,6 +75,7 @@ export function FeeRulesPage() {
     setMaxUnit(r.max_per_unit || '');
     setRuleCurrency(r.currency);
     setRuleNote(r.note || '');
+    setModalError(null);
     setRuleModal(true);
   }, []);
 
@@ -109,12 +113,17 @@ export function FeeRulesPage() {
       if (error) throw error;
     },
     onSuccess: () => {
+      setModalError(null);
       setRuleModal(false);
       setMsg(editingRule ? '费率规则已更新，关联订单已自动重算。' : '费率规则已创建，关联订单已自动重算。');
       void qc.invalidateQueries({ queryKey: ['fee-rules'] });
       void qc.invalidateQueries({ queryKey: ['orders'] });
     },
-    onError: (err) => setMsg(extractErrorMessage(err, '保存费率规则失败')),
+    onError: (err) => {
+      const errMsg = extractErrorMessage(err, '保存费率规则失败');
+      setModalError(errMsg);
+      setMsg(errMsg);
+    },
   });
 
   const toggleRuleMutation = useMutation({
@@ -184,8 +193,9 @@ export function FeeRulesPage() {
       {
         header: () => <div className="text-right">操作</div>,
         id: 'actions',
-        cell: ({ row }) =>
-          canWriteRules ? (
+        cell: ({ row }) => {
+          const canEditRow = canWriteRules && (canManageGlobal || Boolean(row.original.store_id));
+          return canEditRow ? (
             <div className="flex items-center justify-end gap-1.5">
               <Button variant="ghost" size="sm" onClick={() => openEditRule(row.original)}>
                 <Pencil className="h-3.5 w-3.5" />
@@ -199,10 +209,11 @@ export function FeeRulesPage() {
                 {row.original.is_active ? '停用' : '启用'}
               </Button>
             </div>
-          ) : null,
+          ) : null;
+        },
       },
     ],
-    [canWriteRules, openEditRule, storeMap, toggleRuleMutation],
+    [canManageGlobal, canWriteRules, openEditRule, storeMap, toggleRuleMutation],
   );
 
   return (
@@ -230,6 +241,7 @@ export function FeeRulesPage() {
         open={ruleModal}
         editingRule={editingRule}
         stores={stores}
+        allowGlobal={canManageGlobal}
         ruleStoreId={ruleStoreId}
         ruleName={ruleName}
         feeType={feeType}
@@ -240,6 +252,7 @@ export function FeeRulesPage() {
         ruleCurrency={ruleCurrency}
         ruleNote={ruleNote}
         saving={saveRuleMutation.isPending}
+        error={modalError}
         onStoreIdChange={setRuleStoreId}
         onNameChange={setRuleName}
         onFeeTypeChange={setFeeType}

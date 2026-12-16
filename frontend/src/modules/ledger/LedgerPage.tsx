@@ -48,8 +48,9 @@ const TYPE_META: Record<string, { label: string; tone: 'amber' | 'neutral' | 'em
 };
 
 export function LedgerPage() {
-  const { user } = useAuth();
-  const canWrite = user?.role === 'admin' || user?.role === 'finance';
+  const { user, permissions } = useAuth();
+  const canWrite = permissions.canMutateLedger;
+  const requireStore = user?.scope_all_stores === false;
   const qc = useQueryClient();
   const { get, set } = useUrlFilters();
   const amountRef = useRef<HTMLInputElement>(null);
@@ -86,7 +87,11 @@ export function LedgerPage() {
 
   const storesQuery = useStores();
   const stores = useMemo(() => storesQuery.data ?? [], [storesQuery.data]);
-  const { storeId: rememberedStoreId } = useRememberedStore(storesQuery.data);
+  const { storeId: rememberedStoreId } = useRememberedStore(
+    storesQuery.data,
+    user?.id,
+    user?.default_store_id,
+  );
 
   useEffect(() => {
     if (entryStoreId) return;
@@ -337,6 +342,7 @@ export function LedgerPage() {
         <LedgerEntryCard
           amountRef={amountRef}
           stores={stores}
+          requireStore={requireStore}
           businessDate={businessDate}
           entryStoreId={entryStoreId}
           direction={direction}

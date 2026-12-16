@@ -14,6 +14,27 @@ export const MISSING_REASON_LABELS: Record<string, string> = {
   not_computed: '尚未计算',
 };
 
+function calcFeeRatioText(
+  b: { category: string; amount_original: string | null; currency: string },
+  detail: OrderDetail,
+): string | null {
+  if (b.amount_original === null) return null;
+  const grossCny = detail.gross_sales_cny ? Number(detail.gross_sales_cny) : 0;
+  if (!(grossCny > 0)) return null;
+  const amt = Number(b.amount_original);
+  const feeCurr = b.currency.toUpperCase();
+  if (feeCurr === 'CNY') {
+    return `${((amt / grossCny) * 100).toFixed(2)}%`;
+  }
+  if (feeCurr === 'RUB') {
+    const goodsRate = detail.goods_rate_to_rub ? Number(detail.goods_rate_to_rub) : 0;
+    if (!(goodsRate > 0)) return null;
+    const grossRub = grossCny * goodsRate;
+    return `${((amt / grossRub) * 100).toFixed(2)}%`;
+  }
+  return null;
+}
+
 export function OrderReceiptSheet({
   open,
   loading,
@@ -90,30 +111,45 @@ export function OrderReceiptSheet({
 
             {/* - Platform Fees */}
             <div className="border-t border-dashed border-border py-3.5 space-y-2.5">
-              <div className="flex items-center justify-between text-[13px] font-semibold text-foreground">
+              <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-foreground">
                 <span>− 平台费用明细</span>
-                <span className="font-mono-num text-amber-700">-{formatMoney(detail.platform_fees_cny)}</span>
+                <span className="inline-flex shrink-0 items-baseline gap-3 font-mono-num">
+                  <span className="w-14 text-right text-xs font-normal text-muted-foreground">
+                    {detail.gross_sales_cny &&
+                    Number(detail.gross_sales_cny) > 0 &&
+                    detail.platform_fees_cny !== null
+                      ? `${((Number(detail.platform_fees_cny) / Number(detail.gross_sales_cny)) * 100).toFixed(2)}%`
+                      : ''}
+                  </span>
+                  <span className="w-20 text-right text-amber-700">-{formatMoney(detail.platform_fees_cny)}</span>
+                </span>
               </div>
               {detail.breakdown
                 .filter((b) => b.category !== 'purchase_cost')
-                .map((b, idx) => (
-                  <div key={`${b.category}-${idx}`} className="flex items-start justify-between gap-2 pl-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-foreground">
-                        <span>{b.label}</span>
-                        <Badge
-                          tone={b.source === 'actual' ? 'emerald' : b.source === 'rule_estimate' ? 'blue' : 'amber'}
-                        >
-                          {b.source === 'actual' ? '实际' : b.source === 'rule_estimate' ? '估算' : '缺失'}
-                        </Badge>
+                .map((b, idx) => {
+                  const ratioText = calcFeeRatioText(b, detail);
+                  return (
+                    <div key={`${b.category}-${idx}`} className="flex items-start justify-between gap-2 pl-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-foreground">
+                          <span>{b.label}</span>
+                          <Badge
+                            tone={b.source === 'actual' ? 'emerald' : b.source === 'rule_estimate' ? 'blue' : 'amber'}
+                          >
+                            {b.source === 'actual' ? '实际' : b.source === 'rule_estimate' ? '估算' : '缺失'}
+                          </Badge>
+                        </div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{b.formula}</div>
                       </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">{b.formula}</div>
+                      <div className="inline-flex shrink-0 items-baseline gap-3 font-mono-num text-foreground">
+                        <span className="w-14 text-right text-muted-foreground">{ratioText ?? ''}</span>
+                        <span className="w-20 text-right font-medium">
+                          {b.amount_original !== null ? formatCurrency(b.amount_original, b.currency) : '—'}
+                        </span>
+                      </div>
                     </div>
-                    <div className="shrink-0 text-right font-mono-num text-foreground">
-                      {b.amount_original !== null ? formatCurrency(b.amount_original, b.currency) : '—'}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
             </div>
 
             {/* - Purchase Cost */}

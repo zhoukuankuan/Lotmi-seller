@@ -273,11 +273,11 @@ def test_phase2_settlement_cogs_period_lock_ledger_and_dashboard(client_and_db):
     rev_res = client.post(f"/api/ledger/{pur_entry.json()['id']}/reverse", headers=headers)
     assert rev_res.status_code == 201
 
-    # 8. Dashboard Overview: comprehensive_net_profit = 74.00 - 10.00 = 64.00 (purchase_payment NEVER deducted!)
+    # 8. Dashboard Overview: Cash Ledger is independent petty cash, so comprehensive_net_profit == settlement_profit
     ov = client.get(f"/api/dashboard/overview?period_month=2026-12&store_id={store_id}", headers=headers).json()
     assert ov["settlement_profit_cny"] == "74.00"
-    assert ov["operating_expense_cny"] == "10.00"
-    assert ov["comprehensive_net_profit_cny"] == "64.00"
+    assert ov["operating_expense_cny"] == "0.00"
+    assert ov["comprehensive_net_profit_cny"] == "74.00"
 
     # 9. SKU Unit Economics detects high-return SKU-2
     sku_res = client.get(f"/api/dashboard/sku-economics?store_id={store_id}", headers=headers).json()

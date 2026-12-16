@@ -134,3 +134,13 @@ class FinanceAccrualTreeResponse(BaseModel):
     net_accrual_cny: str
     nodes: list[FinanceTreeNode]
     daily: list[StoreFeeDailyItem]
+
+
+class RecomputeStatusResponse(BaseModel):
+    job_id: str
+    status: str
+    phase: str
+    total: int
+    processed: int
+    progress_pct: int
+    error: str | None = None

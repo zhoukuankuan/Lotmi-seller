@@ -26,9 +26,9 @@ type StoreItem = components['schemas']['StoreResponse'];
 type SyncRunItem = components['schemas']['SyncRunResponse'];
 
 export function StoresPage() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
-  const canSync = user?.role === 'admin' || user?.role === 'finance';
+  const { permissions } = useAuth();
+  const isAdmin = permissions.canManageStores;
+  const canSync = permissions.canTriggerSync;
   const qc = useQueryClient();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -144,6 +144,7 @@ export function StoresPage() {
       setNotice({ tone: 'ok', text: editingStore ? '店铺配置已更新。' : '店铺已添加，凭据已加密保存。' });
       void qc.invalidateQueries({ queryKey: ['stores'] });
       void qc.invalidateQueries({ queryKey: ['stores-select'] });
+      void qc.invalidateQueries({ queryKey: ['auth-status'] });
     },
     onError: (err) => setNotice({ tone: 'err', text: extractErrorMessage(err, '保存店铺失败') }),
   });
@@ -160,6 +161,7 @@ export function StoresPage() {
       setNotice({ tone: res.ok ? 'ok' : 'err', text: res.message });
       void qc.invalidateQueries({ queryKey: ['stores'] });
       void qc.invalidateQueries({ queryKey: ['stores-select'] });
+      void qc.invalidateQueries({ queryKey: ['auth-status'] });
     },
   });
 
@@ -186,6 +188,7 @@ export function StoresPage() {
       });
       void qc.invalidateQueries({ queryKey: ['stores'] });
       void qc.invalidateQueries({ queryKey: ['stores-select'] });
+      void qc.invalidateQueries({ queryKey: ['auth-status'] });
       void qc.invalidateQueries({ queryKey: ['sync-runs'] });
       void qc.invalidateQueries({ queryKey: ['orders'] });
     },

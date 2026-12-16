@@ -22,6 +22,7 @@ import { MISSING_REASON_LABELS, OrderReceiptSheet } from './components/OrderRece
 import { OrderSummaryCard } from './components/OrderSummaryCard';
 
 type OrderRow = components['schemas']['OrderProfitRowResponse'];
+type RecomputeStatus = components['schemas']['RecomputeStatusResponse'];
 type DateAxis = 'ordered' | 'shipped' | 'delivered';
 type ProfitPreset = 'all' | 'delivered' | 'shipped_est';
 
@@ -72,8 +73,9 @@ const DATE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
 ];
 
 export function OrdersPage() {
-  const { user } = useAuth();
-  const canWrite = user?.role === 'admin' || user?.role === 'finance';
+  const { permissions } = useAuth();
+  const canWrite = permissions.canRecomputeOrders;
+  const canExport = permissions.canExport;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
@@ -224,6 +226,8 @@ export function OrdersPage() {
     },
   });
 
+  const [recomputeJob, setRecomputeJob] = useState<RecomputeStatus | null>(null);
+
   const recomputeMutation = useMutation({
     mutationFn: async () => {
       const { data, error } = await apiClient.POST('/api/orders/recompute', {
@@ -232,11 +236,35 @@ export function OrdersPage() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['orders'] });
-      if (selectedOrderId) void qc.invalidateQueries({ queryKey: ['order-detail', selectedOrderId] });
+    onSuccess: (data) => {
+      setRecomputeJob(data);
     },
   });
+
+  useEffect(() => {
+    if (!recomputeJob || recomputeJob.status !== 'running') return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      const { data, error } = await apiClient.GET('/api/orders/recompute/{job_id}', {
+        params: { path: { job_id: recomputeJob.job_id } },
+      });
+      if (cancelled || error || !data) return;
+      setRecomputeJob(data);
+      if (data.status === 'done') {
+        void qc.invalidateQueries({ queryKey: ['orders'] });
+        if (selectedOrderId) void qc.invalidateQueries({ queryKey: ['order-detail', selectedOrderId] });
+        window.setTimeout(() => {
+          setRecomputeJob((curr) => (curr?.job_id === data.job_id && curr.status === 'done' ? null : curr));
+        }, 1800);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [recomputeJob, qc, selectedOrderId]);
+
+  const isRecomputing = recomputeMutation.isPending || recomputeJob?.status === 'running';
 
   const exportUrl = useMemo(() => {
     const sp = new URLSearchParams();
@@ -426,47 +454,59 @@ export function OrdersPage() {
             <Button
               variant="secondary"
               onClick={() => recomputeMutation.mutate()}
-              disabled={recomputeMutation.isPending}
+              disabled={isRecomputing}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${recomputeMutation.isPending ? 'animate-spin' : ''}`} />
-              重算利润
+              <RefreshCw className={`h-3.5 w-3.5 ${isRecomputing ? 'animate-spin' : ''}`} />
+              {isRecomputing ? (
+                <span>
+                  重算中 <span className="font-mono-num">{recomputeJob?.progress_pct ?? 0}%</span>
+                </span>
+              ) : recomputeJob?.status === 'done' ? (
+                <span>
+                  重算完成 <span className="font-mono-num">100%</span>
+                </span>
+              ) : (
+                '重算利润'
+              )}
             </Button>
           ) : null}
-          <div className="inline-flex items-center">
-            <a href={exportUrl} download>
-              <Button className="rounded-r-none border-r border-primary-foreground/20">
-                <Download className="h-3.5 w-3.5" />
-                导出 Excel
-              </Button>
-            </a>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  {
-                    key: 'filtered',
-                    label: (
-                      <a href={exportUrl} download className="block">
-                        导出当前筛选明细
-                      </a>
-                    ),
-                  },
-                  {
-                    key: 'all_period',
-                    label: (
-                      <a href={exportAllPeriodUrl} download className="block">
-                        导出该时段全部订单（含取消/退货）
-                      </a>
-                    ),
-                  },
-                ],
-              }}
-            >
-              <Button className="rounded-l-none px-2.5" aria-label="更多导出选项">
-                <ChevronDown className="h-3.5 w-3.5" />
-              </Button>
-            </Dropdown>
-          </div>
+          {canExport ? (
+            <div className="inline-flex items-center">
+              <a href={exportUrl} download>
+                <Button className="rounded-r-none border-r border-primary-foreground/20">
+                  <Download className="h-3.5 w-3.5" />
+                  导出 Excel
+                </Button>
+              </a>
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    {
+                      key: 'filtered',
+                      label: (
+                        <a href={exportUrl} download className="block">
+                          导出当前筛选明细
+                        </a>
+                      ),
+                    },
+                    {
+                      key: 'all_period',
+                      label: (
+                        <a href={exportAllPeriodUrl} download className="block">
+                          导出该时段全部订单（含取消/退货）
+                        </a>
+                      ),
+                    },
+                  ],
+                }}
+              >
+                <Button className="rounded-l-none px-2.5" aria-label="更多导出选项">
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </Button>
+              </Dropdown>
+            </div>
+          ) : null}
         </>
       }
     >
