@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DatePicker, Popconfirm, Select as AntSelect } from 'antd';
+import { DatePicker, Popconfirm } from 'antd';
 import dayjs from 'dayjs';
 import { CheckCircle2, Download, Lock, Unlock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -28,7 +28,7 @@ export function SettlementPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set } = useUrlFilters();
-  const { stores, storeId, setStoreId, storeOptions } = useStoreSelection();
+  const { stores, storeId } = useStoreSelection();
 
   const periodMonth = get('month', dayjs().format('YYYY-MM'));
   const rawDetail = get('detail', 'cogs');
@@ -279,15 +279,6 @@ export function SettlementPage() {
             onChange={(d) => {
               if (d) set({ month: d.format('YYYY-MM'), step: '', tab: '' });
             }}
-          />
-          <AntSelect
-            showSearch
-            placeholder="全部店铺"
-            value={storeId}
-            onChange={(v) => setStoreId(v || '')}
-            style={{ minWidth: 168 }}
-            optionFilterProp="label"
-            options={storeOptions}
           />
           <a href={exportUrl} download>
             <Button variant="secondary">

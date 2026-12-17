@@ -1072,6 +1072,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Store Products */
+        get: operations["list_store_products_api_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Products Endpoint */
+        post: operations["sync_products_endpoint_api_products_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/products/{store_product_id}/vat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Product Vat Override Endpoint */
+        patch: operations["update_product_vat_override_endpoint_api_products__store_product_id__vat_patch"];
+        trace?: never;
+    };
     "/{full_path}": {
         parameters: {
             query?: never;
@@ -2357,11 +2408,8 @@ export interface components {
              * @default 0
              */
             promo_discount_pct: number | string;
-            /**
-             * Include Import Vat
-             * @default true
-             */
-            include_import_vat: boolean;
+            /** Include Import Vat */
+            include_import_vat?: boolean | null;
             /**
              * Import Vat Pct
              * @default 22
@@ -2622,6 +2670,46 @@ export interface components {
             product_name: string | null;
             /** Latest Cost Cny */
             latest_cost_cny: string | null;
+        };
+        /** ProductActionItem */
+        ProductActionItem: {
+            /** Action Id */
+            action_id: number;
+            /** Title */
+            title: string;
+            /** Action Price */
+            action_price?: string | null;
+            /** Discount Pct */
+            discount_pct?: string | null;
+            /**
+             * Is Below Floor
+             * @default false
+             */
+            is_below_floor: boolean;
+        };
+        /** ProductSyncRequest */
+        ProductSyncRequest: {
+            /** Store Id */
+            store_id: string;
+        };
+        /** ProductSyncResponse */
+        ProductSyncResponse: {
+            /** Store Id */
+            store_id: string;
+            /** Synced Count */
+            synced_count: number;
+            /** Actions Checked */
+            actions_checked: number;
+            /**
+             * Synced At
+             * Format: date-time
+             */
+            synced_at: string;
+        };
+        /** ProductVatUpdateRequest */
+        ProductVatUpdateRequest: {
+            /** Import Vat Pct Override */
+            import_vat_pct_override?: number | string | null;
         };
         /** ProfileUpdateRequest */
         ProfileUpdateRequest: {
@@ -3169,6 +3257,119 @@ export interface components {
             total_cny: string;
             /** Total Rub */
             total_rub: string;
+        };
+        /** StoreProductItem */
+        StoreProductItem: {
+            /** Id */
+            id: string;
+            /** Store Id */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+            /** Product Id */
+            product_id: number;
+            /** Sku */
+            sku: string | null;
+            /** Offer Id */
+            offer_id: string;
+            /** Name */
+            name: string;
+            /** Primary Image */
+            primary_image: string | null;
+            /** Currency Code */
+            currency_code: string;
+            /** Price */
+            price: string | null;
+            /** Old Price */
+            old_price: string | null;
+            /** Min Price */
+            min_price: string | null;
+            /** Marketing Seller Price */
+            marketing_seller_price: string | null;
+            /** Price Index Color */
+            price_index_color: string;
+            /** Price Index Value */
+            price_index_value: string | null;
+            /** Price Index Ref Price */
+            price_index_ref_price?: string | null;
+            /** Price Index Ref Currency */
+            price_index_ref_currency?: string | null;
+            /** Price Index Ref Rub */
+            price_index_ref_rub?: string | null;
+            /** Price Index Diff Pct */
+            price_index_diff_pct?: string | null;
+            /** Auto Action Enabled */
+            auto_action_enabled: boolean;
+            /** Commission Pct */
+            commission_pct: string | null;
+            /** Volume Weight Kg */
+            volume_weight_kg: string | null;
+            /** Stock Present */
+            stock_present: number;
+            /** Stock Reserved */
+            stock_reserved: number;
+            /** Status */
+            status: string;
+            /** Visible */
+            visible: boolean;
+            /** Is Archived */
+            is_archived: boolean;
+            /** In Actions Count */
+            in_actions_count: number;
+            /** Actions */
+            actions: components["schemas"]["ProductActionItem"][];
+            /**
+             * Synced At
+             * Format: date-time
+             */
+            synced_at: string;
+            /** Unit Cost Cny */
+            unit_cost_cny: string | null;
+            /** Effective Price */
+            effective_price: string | null;
+            /** Break Even Price */
+            break_even_price: string | null;
+            /** Estimated Net Profit Cny */
+            estimated_net_profit_cny: string | null;
+            /** Estimated Margin Pct */
+            estimated_margin_pct: string | null;
+            /** Weight Is Estimated */
+            weight_is_estimated: boolean;
+            /** Include Import Vat */
+            include_import_vat: boolean;
+            /** Effective Import Vat Pct */
+            effective_import_vat_pct: string;
+            /** Import Vat Pct Override */
+            import_vat_pct_override: string | null;
+            /** Missing Cost */
+            missing_cost: boolean;
+            /** Missing Rate */
+            missing_rate: boolean;
+            /** Is Loss */
+            is_loss: boolean;
+            /** Is Promo Risk */
+            is_promo_risk: boolean;
+        };
+        /** StoreProductsListResponse */
+        StoreProductsListResponse: {
+            /** Items */
+            items: components["schemas"]["StoreProductItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Loss Count */
+            loss_count: number;
+            /** Missing Cost Count */
+            missing_cost_count: number;
+            /** Promo Risk Count */
+            promo_risk_count: number;
+            /** Include Import Vat Default */
+            include_import_vat_default: boolean;
+            /** Effective Include Import Vat */
+            effective_include_import_vat: boolean;
         };
         /** StoreResponse */
         StoreResponse: {
@@ -5985,6 +6186,114 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_store_products_api_products_get: {
+        parameters: {
+            query?: {
+                store_id?: string | null;
+                q?: string | null;
+                status?: string | null;
+                price_index?: string | null;
+                profit_filter?: string;
+                include_import_vat?: boolean | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreProductsListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_products_endpoint_api_products_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSyncResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_product_vat_override_endpoint_api_products__store_product_id__vat_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_product_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductVatUpdateRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

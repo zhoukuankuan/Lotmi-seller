@@ -4692,6 +4692,247 @@
         }
       }
     },
+    "/api/products": {
+      "get": {
+        "tags": [
+          "products"
+        ],
+        "summary": "List Store Products",
+        "operationId": "list_store_products_api_products_get",
+        "parameters": [
+          {
+            "name": "store_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "price_index",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Price Index"
+            }
+          },
+          {
+            "name": "profit_filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Profit Filter"
+            }
+          },
+          {
+            "name": "include_import_vat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Include Import Vat"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreProductsListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products/sync": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Sync Products Endpoint",
+        "operationId": "sync_products_endpoint_api_products_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductSyncResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/products/{store_product_id}/vat": {
+      "patch": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Update Product Vat Override Endpoint",
+        "operationId": "update_product_vat_override_endpoint_api_products__store_product_id__vat_patch",
+        "parameters": [
+          {
+            "name": "store_product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Store Product Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductVatUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Product Vat Override Endpoint Api Products  Store Product Id  Vat Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/{full_path}": {
       "get": {
         "summary": "Spa Fallback",
@@ -8509,9 +8750,15 @@
             "default": "0"
           },
           "include_import_vat": {
-            "type": "boolean",
-            "title": "Include Import Vat",
-            "default": true
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Import Vat"
           },
           "import_vat_pct": {
             "anyOf": [
@@ -9387,6 +9634,115 @@
           "latest_cost_cny"
         ],
         "title": "PricingSkuOption"
+      },
+      "ProductActionItem": {
+        "properties": {
+          "action_id": {
+            "type": "integer",
+            "title": "Action Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "action_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Price"
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          },
+          "is_below_floor": {
+            "type": "boolean",
+            "title": "Is Below Floor",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "action_id",
+          "title"
+        ],
+        "title": "ProductActionItem"
+      },
+      "ProductSyncRequest": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id"
+        ],
+        "title": "ProductSyncRequest"
+      },
+      "ProductSyncResponse": {
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "synced_count": {
+            "type": "integer",
+            "title": "Synced Count"
+          },
+          "actions_checked": {
+            "type": "integer",
+            "title": "Actions Checked"
+          },
+          "synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Synced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "store_id",
+          "synced_count",
+          "actions_checked",
+          "synced_at"
+        ],
+        "title": "ProductSyncResponse"
+      },
+      "ProductVatUpdateRequest": {
+        "properties": {
+          "import_vat_pct_override": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 50.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Vat Pct Override"
+          }
+        },
+        "type": "object",
+        "title": "ProductVatUpdateRequest"
       },
       "ProfileUpdateRequest": {
         "properties": {
@@ -10968,6 +11324,418 @@
           "total_rub"
         ],
         "title": "StoreFeeDailyItem"
+      },
+      "StoreProductItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "store_id": {
+            "type": "string",
+            "title": "Store Id"
+          },
+          "store_name": {
+            "type": "string",
+            "title": "Store Name"
+          },
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "offer_id": {
+            "type": "string",
+            "title": "Offer Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "primary_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Image"
+          },
+          "currency_code": {
+            "type": "string",
+            "title": "Currency Code"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "old_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Price"
+          },
+          "min_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Price"
+          },
+          "marketing_seller_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marketing Seller Price"
+          },
+          "price_index_color": {
+            "type": "string",
+            "title": "Price Index Color"
+          },
+          "price_index_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Index Value"
+          },
+          "price_index_ref_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Index Ref Price"
+          },
+          "price_index_ref_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Index Ref Currency"
+          },
+          "price_index_ref_rub": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Index Ref Rub"
+          },
+          "price_index_diff_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Index Diff Pct"
+          },
+          "auto_action_enabled": {
+            "type": "boolean",
+            "title": "Auto Action Enabled"
+          },
+          "commission_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commission Pct"
+          },
+          "volume_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume Weight Kg"
+          },
+          "stock_present": {
+            "type": "integer",
+            "title": "Stock Present"
+          },
+          "stock_reserved": {
+            "type": "integer",
+            "title": "Stock Reserved"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "visible": {
+            "type": "boolean",
+            "title": "Visible"
+          },
+          "is_archived": {
+            "type": "boolean",
+            "title": "Is Archived"
+          },
+          "in_actions_count": {
+            "type": "integer",
+            "title": "In Actions Count"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ProductActionItem"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "synced_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Synced At"
+          },
+          "unit_cost_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost Cny"
+          },
+          "effective_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Price"
+          },
+          "break_even_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Price"
+          },
+          "estimated_net_profit_cny": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Net Profit Cny"
+          },
+          "estimated_margin_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Margin Pct"
+          },
+          "weight_is_estimated": {
+            "type": "boolean",
+            "title": "Weight Is Estimated"
+          },
+          "include_import_vat": {
+            "type": "boolean",
+            "title": "Include Import Vat"
+          },
+          "effective_import_vat_pct": {
+            "type": "string",
+            "title": "Effective Import Vat Pct"
+          },
+          "import_vat_pct_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Vat Pct Override"
+          },
+          "missing_cost": {
+            "type": "boolean",
+            "title": "Missing Cost"
+          },
+          "missing_rate": {
+            "type": "boolean",
+            "title": "Missing Rate"
+          },
+          "is_loss": {
+            "type": "boolean",
+            "title": "Is Loss"
+          },
+          "is_promo_risk": {
+            "type": "boolean",
+            "title": "Is Promo Risk"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "store_id",
+          "store_name",
+          "product_id",
+          "sku",
+          "offer_id",
+          "name",
+          "primary_image",
+          "currency_code",
+          "price",
+          "old_price",
+          "min_price",
+          "marketing_seller_price",
+          "price_index_color",
+          "price_index_value",
+          "auto_action_enabled",
+          "commission_pct",
+          "volume_weight_kg",
+          "stock_present",
+          "stock_reserved",
+          "status",
+          "visible",
+          "is_archived",
+          "in_actions_count",
+          "actions",
+          "synced_at",
+          "unit_cost_cny",
+          "effective_price",
+          "break_even_price",
+          "estimated_net_profit_cny",
+          "estimated_margin_pct",
+          "weight_is_estimated",
+          "include_import_vat",
+          "effective_import_vat_pct",
+          "import_vat_pct_override",
+          "missing_cost",
+          "missing_rate",
+          "is_loss",
+          "is_promo_risk"
+        ],
+        "title": "StoreProductItem"
+      },
+      "StoreProductsListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StoreProductItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "loss_count": {
+            "type": "integer",
+            "title": "Loss Count"
+          },
+          "missing_cost_count": {
+            "type": "integer",
+            "title": "Missing Cost Count"
+          },
+          "promo_risk_count": {
+            "type": "integer",
+            "title": "Promo Risk Count"
+          },
+          "include_import_vat_default": {
+            "type": "boolean",
+            "title": "Include Import Vat Default"
+          },
+          "effective_include_import_vat": {
+            "type": "boolean",
+            "title": "Effective Include Import Vat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "loss_count",
+          "missing_cost_count",
+          "promo_risk_count",
+          "include_import_vat_default",
+          "effective_include_import_vat"
+        ],
+        "title": "StoreProductsListResponse"
       },
       "StoreResponse": {
         "properties": {

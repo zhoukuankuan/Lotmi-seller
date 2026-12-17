@@ -173,23 +173,19 @@ export function buildLedgerColumns({
 
 export function LedgerFilterBar({
   q,
-  filterStore,
   filterDirection,
   filterCategory,
   dateFrom,
   dateTo,
   hasFilters,
-  stores,
   onSetFilters,
 }: {
   q: string;
-  filterStore: string;
   filterDirection: string;
   filterCategory: string;
   dateFrom: string;
   dateTo: string;
   hasFilters: boolean;
-  stores: Array<{ id: string; name: string }>;
   onSetFilters: (patch: Record<string, string | null>) => void;
 }) {
   const rangeVal: [Dayjs, Dayjs] | null = dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null;
@@ -215,15 +211,6 @@ export function LedgerFilterBar({
             onChange={(e) => onSetFilters({ q: e.target.value })}
           />
         </div>
-        <AntSelect
-          showSearch
-          placeholder="全部店铺"
-          value={filterStore}
-          onChange={(v) => onSetFilters({ ledger_store_id: v || null })}
-          style={{ width: 140 }}
-          optionFilterProp="label"
-          options={[{ value: '', label: '全部店铺' }, ...stores.map((st) => ({ value: st.id, label: st.name }))]}
-        />
         <AntSelect
           showSearch
           placeholder="全部分类"
@@ -254,7 +241,7 @@ export function LedgerFilterBar({
           variant="ghost"
           size="sm"
           onClick={() =>
-            onSetFilters({ ledger_store_id: null, direction: null, category: null, date_from: null, date_to: null, q: null })
+            onSetFilters({ direction: null, category: null, date_from: null, date_to: null, q: null })
           }
         >
           <X className="h-3.5 w-3.5" />

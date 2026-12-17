@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ColumnDef } from '@tanstack/react-table';
-import { Select as AntSelect } from 'antd';
 import { ArrowLeft, CheckCircle2, Download, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -26,7 +25,7 @@ export function CostsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
-  const { storeId, setStoreId, storeOptions } = useStoreSelection();
+  const { storeId } = useStoreSelection();
 
   const q = get('q');
   const missingOnly = get('missing_only') === 'true';
@@ -260,16 +259,6 @@ export function CostsPage() {
             onChange={(e) => updateParam({ q: e.target.value })}
           />
         </div>
-
-        <AntSelect
-          showSearch
-          placeholder="全部店铺"
-          value={storeId}
-          onChange={(v) => setStoreId(v || '')}
-          style={{ minWidth: 168 }}
-          optionFilterProp="label"
-          options={storeOptions}
-        />
       </FilterBar>
 
       <DataTable

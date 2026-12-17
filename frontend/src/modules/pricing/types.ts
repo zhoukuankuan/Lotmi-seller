@@ -72,7 +72,7 @@ export const INITIAL_PRICING_FORM: PricingFormState = {
   withdrawalPct: '1.2',
   adPct: '8',
   promoDiscountPct: '0',
-  includeImportVat: true,
+  includeImportVat: Date.now() >= Date.parse('2027-01-01T00:00:00+03:00'),
   importVatPct: '22',
 };
 

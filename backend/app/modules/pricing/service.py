@@ -17,7 +17,7 @@ from app.modules.rates.models import RatePurpose
 from app.modules.rates.service import find_effective_rate
 from app.modules.stores.models import Store
 
-from .calculator import _fmt_pct, calculate_pricing
+from .calculator import _fmt_pct, calculate_pricing, default_include_import_vat
 from .models import PricingLogisticsTariff, PricingScenario
 from .schemas import (
     PricingCalculateRequest,
@@ -327,6 +327,11 @@ def run_pricing_calculation(
         )
     ).all()
 
+    if req.include_import_vat is None:
+        store = db.get(Store, req.store_id) if req.store_id else None
+        today = business_today(store.timezone if store else None)
+        req = req.model_copy(update={"include_import_vat": default_include_import_vat(today)})
+
     raw = calculate_pricing(tariffs, req)
     tariff_obj: PricingLogisticsTariff = raw.pop("tariff")
 
@@ -446,7 +451,7 @@ def save_scenario_record(
         withdrawal_pct=Decimal(calc_req.withdrawal_pct),
         ad_pct=Decimal(calc_req.ad_pct),
         promo_discount_pct=Decimal(calc_req.promo_discount_pct),
-        include_import_vat=calc_req.include_import_vat,
+        include_import_vat=calc_res.include_import_vat,
         import_vat_pct=Decimal(calc_req.import_vat_pct),
         target_net_margin_pct=calc_req.target_net_margin_pct,
         computed_logistics_cny=Decimal(calc_res.shipping_cny),

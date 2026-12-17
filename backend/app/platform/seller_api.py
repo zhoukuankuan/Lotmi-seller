@@ -452,6 +452,89 @@ class LotmiSellerApi:
             raise primary_exc
         return {"currency": contract_currency.upper(), "rows": []}
 
+    async def list_product_ids(self, visibility: str = "ALL") -> list[dict]:
+        """Paginate /v3/product/list to enumerate all store products."""
+        items: list[dict] = []
+        last_id = ""
+        seen: set[str] = set()
+        while True:
+            data = await self.client.post(
+                "/v3/product/list",
+                {"filter": {"visibility": visibility}, "last_id": last_id, "limit": 1000},
+            )
+            res = data.get("result") if isinstance(data.get("result"), dict) else data
+            page = res.get("items") if isinstance(res, dict) else None
+            if not isinstance(page, list):
+                raise PlatformApiError("/v3/product/list 返回异常商品列表结构")
+            items.extend(page)
+            next_id = str((res or {}).get("last_id") or "")
+            if not next_id or not page or next_id in seen:
+                break
+            seen.add(next_id)
+            last_id = next_id
+        return items
+
+    async def get_product_info_list(self, product_ids: list[int]) -> list[dict]:
+        """Fetch product metadata, SKUs, images, and stocks in chunks of 1000."""
+        items: list[dict] = []
+        for idx in range(0, len(product_ids), 1000):
+            chunk = product_ids[idx : idx + 1000]
+            if not chunk:
+                continue
+            data = await self.client.post("/v3/product/info/list", {"product_id": chunk})
+            res = data.get("result") if isinstance(data.get("result"), dict) else data
+            page = res.get("items") if isinstance(res, dict) else data.get("items")
+            if isinstance(page, list):
+                items.extend(page)
+        return items
+
+    async def list_product_prices(self, visibility: str = "ALL") -> list[dict]:
+        """Paginate /v5/product/info/prices for prices, price indexes, commissions, and volume weight."""
+        items: list[dict] = []
+        cursor = ""
+        seen: set[str] = set()
+        while True:
+            data = await self.client.post(
+                "/v5/product/info/prices",
+                {"cursor": cursor, "filter": {"visibility": visibility}, "limit": 1000},
+            )
+            res = data.get("result") if isinstance(data.get("result"), dict) else data
+            page = res.get("items") if isinstance(res, dict) else data.get("items")
+            if not isinstance(page, list):
+                raise PlatformApiError("/v5/product/info/prices 返回异常价格结构")
+            items.extend(page)
+            next_cursor = str((res or {}).get("cursor") or "")
+            if not next_cursor or not page or next_cursor in seen:
+                break
+            seen.add(next_cursor)
+            cursor = next_cursor
+        return items
+
+    async def list_actions(self) -> list[dict]:
+        """List available/active Ozon marketing actions via GET /v1/actions."""
+        data = await self.client.request_json("GET", "/v1/actions")
+        res = data.get("result")
+        return res if isinstance(res, list) else []
+
+    async def list_action_products(self, action_id: int) -> list[dict]:
+        """List products currently participating in a given Ozon action."""
+        items: list[dict] = []
+        offset = 0
+        while True:
+            data = await self.client.post(
+                "/v1/actions/products",
+                {"action_id": action_id, "limit": 100, "offset": offset},
+            )
+            res = data.get("result") if isinstance(data.get("result"), dict) else data
+            page = res.get("products") if isinstance(res, dict) else None
+            if not isinstance(page, list) or not page:
+                break
+            items.extend(page)
+            if len(page) < 100:
+                break
+            offset += 100
+        return items
+
 
 def _parse_decimal_safe(val: object) -> Decimal:
     try:

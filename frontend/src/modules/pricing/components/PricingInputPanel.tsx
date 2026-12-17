@@ -102,7 +102,7 @@ export function PricingInputPanel({
         <button
           type="button"
           onClick={() => onPatch({ includeImportVat: !form.includeImportVat })}
-          title="2027年1月1日起跨境包裹按 22/122 (≈18.03%) 价内代扣进口 VAT"
+          title="2027年1月1日起跨境包裹按 22/122 (≈18.03%) 价内代扣进口 VAT，点击可切换试算"
           className={cn(
             'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
             form.includeImportVat
@@ -110,7 +110,11 @@ export function PricingInputPanel({
               : 'border-border bg-background text-muted-foreground hover:text-foreground',
           )}
         >
-          <span>{form.includeImportVat ? `含 ${form.importVatPct || '22'}% 进口 VAT` : '不含 22% VAT'}</span>
+          <span>
+            {form.includeImportVat
+              ? `试算含 ${form.importVatPct || '22'}% VAT`
+              : `不含 ${form.importVatPct || '22'}% VAT（1.1生效）`}
+          </span>
         </button>
       </div>
 

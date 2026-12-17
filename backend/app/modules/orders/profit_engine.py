@@ -12,6 +12,10 @@ from app.core.time_utils import utcnow
 from app.modules.costs.service import find_effective_cost
 from app.modules.fee_rules.models import FeeCalcMode, FeeType
 from app.modules.fee_rules.service import ensure_default_fee_rules, evaluate_fee_rule, match_fee_rule
+from app.modules.pricing.calculator import compute_shipping_cny, select_tariff
+from app.modules.pricing.models import PricingLogisticsTariff, PricingScenario
+from app.modules.pricing.schemas import PricingCalculateRequest
+from app.modules.pricing.seed import ensure_default_pricing_tariffs
 from app.modules.rates.models import RatePurpose
 from app.modules.rates.service import find_effective_rate
 
@@ -149,6 +153,8 @@ class ProfitComputeCache:
         self.rates: dict[tuple[str, RatePurpose, date | None], tuple[Decimal | None, object, object]] = {}
         self.costs: dict[tuple[str, str, date | None], tuple[Decimal | None, object]] = {}
         self.fee_rules: dict[tuple[str, FeeType, date], object] = {}
+        self.tariffs: list[PricingLogisticsTariff] | None = None
+        self.pricing_scenarios: dict[tuple[str, str], PricingScenario | None] = {}
         self.tx_by_posting: dict[tuple[str, str], list[FinanceTransaction]] = {}
         self.siblings_by_order_num: dict[tuple[str, str], list[Order]] = {}
 
@@ -210,6 +216,22 @@ class ProfitComputeCache:
             self.fee_rules[key] = match_fee_rule(db, store_id, fee_type, target_date)
         return self.fee_rules[key]
 
+    def get_tariffs(self, db: Session) -> list[PricingLogisticsTariff]:
+        if self.tariffs is None:
+            ensure_default_pricing_tariffs(db)
+            self.tariffs = list(
+                db.scalars(
+                    select(PricingLogisticsTariff).where(PricingLogisticsTariff.is_active.is_(True))
+                ).all()
+            )
+        return self.tariffs
+
+    def get_pricing_scenario(self, db: Session, store_id: str, sku: str) -> PricingScenario | None:
+        key = (store_id, sku)
+        if key not in self.pricing_scenarios:
+            self.pricing_scenarios[key] = _find_latest_pricing_scenario(db, store_id, sku)
+        return self.pricing_scenarios[key]
+
     def load_order_txs(self, order: Order) -> list[tuple[FinanceTransaction, Decimal]]:
         direct_txs = self.tx_by_posting.get((order.store_id, order.posting_number), [])
         results: list[tuple[FinanceTransaction, Decimal]] = [
@@ -249,6 +271,131 @@ def _convert_to_cny(amount_original: Decimal, currency: str, cny_to_rub: Decimal
             return None
         return q_money(amount_original / cny_to_rub)
     return None
+
+
+def _find_latest_pricing_scenario(db: Session, store_id: str, sku: str) -> PricingScenario | None:
+    """Find latest PricingScenario for (store_id, sku), falling back to any matching SKU scenario."""
+    row = db.scalar(
+        select(PricingScenario)
+        .where(PricingScenario.store_id == store_id, PricingScenario.sku == sku)
+        .order_by(PricingScenario.updated_at.desc(), PricingScenario.created_at.desc())
+        .limit(1)
+    )
+    if row is not None:
+        return row
+    return db.scalar(
+        select(PricingScenario)
+        .where(PricingScenario.sku == sku)
+        .order_by(PricingScenario.updated_at.desc(), PricingScenario.created_at.desc())
+        .limit(1)
+    )
+
+
+def _estimate_logistics_from_pricing(
+    db: Session,
+    order: Order,
+    gross_orig: Decimal,
+    goods_rate: Decimal | None,
+    cache: ProfitComputeCache | None,
+) -> tuple[Decimal, str] | None:
+    """Estimate cross-border logistics in CNY using saved Pricing Calculator SKU scenarios."""
+    if not order.items:
+        return None
+    scenarios: list[tuple[OrderItem, PricingScenario]] = []
+    for item in order.items:
+        sc = (
+            cache.get_pricing_scenario(db, order.store_id, item.sku)
+            if cache is not None
+            else _find_latest_pricing_scenario(db, order.store_id, item.sku)
+        )
+        if sc is None:
+            return None
+        scenarios.append((item, sc))
+
+    if cache is not None:
+        tariffs = cache.get_tariffs(db)
+    else:
+        ensure_default_pricing_tariffs(db)
+        tariffs = list(
+            db.scalars(select(PricingLogisticsTariff).where(PricingLogisticsTariff.is_active.is_(True))).all()
+        )
+    if not tariffs:
+        return None
+
+    total_weight_kg = Decimal("0")
+    total_price_rub = Decimal("0")
+    total_price_cny = Decimal("0")
+    total_volume_cm3 = Decimal("0")
+    all_have_dims = True
+    max_longest = Decimal("0")
+    max_side_sum = Decimal("0")
+    first_sc = scenarios[0][1]
+    order_curr = order.original_currency.upper()
+    total_units = 0
+
+    for item, sc in scenarios:
+        qty = max(1, item.quantity)
+        total_units += qty
+        line_orig = Decimal(item.line_total_original or 0)
+        if line_orig <= 0 and len(order.items) == 1:
+            line_orig = gross_orig
+        ex_rate = goods_rate if (goods_rate is not None and goods_rate > 0) else Decimal(sc.exchange_rate)
+        if order_curr == "RUB" and line_orig > 0:
+            line_rub = line_orig
+            line_cny = line_rub / ex_rate
+        elif order_curr == "CNY" and line_orig > 0:
+            line_cny = line_orig
+            line_rub = line_orig * ex_rate
+        else:
+            line_rub = Decimal(sc.selling_price_rub) * Decimal(qty)
+            line_cny = Decimal(sc.selling_price_cny) * Decimal(qty)
+
+        total_price_rub += max(line_rub, Decimal("1"))
+        total_price_cny += max(line_cny, Decimal("0.01"))
+        total_weight_kg += Decimal(sc.actual_weight_kg) * Decimal(qty)
+
+        dims = [d for d in (sc.length_cm, sc.width_cm, sc.height_cm) if d is not None and d > 0]
+        if len(dims) == 3:
+            l_val, w_val, h_val = sorted((Decimal(dims[0]), Decimal(dims[1]), Decimal(dims[2])), reverse=True)
+            total_volume_cm3 += l_val * w_val * h_val * Decimal(qty)
+            # Stack along shortest dimension for multi-unit parcel estimation
+            stacked_h = h_val * Decimal(qty)
+            max_longest = max(max_longest, l_val, stacked_h)
+            max_side_sum = max(max_side_sum, l_val + w_val + stacked_h)
+        else:
+            all_have_dims = False
+
+    parcel_req = PricingCalculateRequest(
+        store_id=order.store_id,
+        sku=first_sc.sku,
+        input_mode="forward",
+        price_currency="RUB",
+        selling_price=total_price_rub,
+        purchase_cost_cny=Decimal(first_sc.purchase_cost_cny),
+        exchange_rate=goods_rate if (goods_rate is not None and goods_rate > 0) else Decimal(first_sc.exchange_rate),
+        actual_weight_kg=total_weight_kg,
+        tariff_id=first_sc.tariff_id if len(scenarios) == 1 else None,
+    )
+    vol = total_volume_cm3 if all_have_dims and total_volume_cm3 > 0 else None
+    side_sum = max_side_sum if vol is not None else None
+    longest = max_longest if vol is not None else None
+    chosen, w_eval, _ = select_tariff(
+        tariffs,
+        parcel_req,
+        price_rub=total_price_rub,
+        price_cny=total_price_cny,
+        volume_cm3=vol,
+        side_sum_cm=side_sum,
+        longest_side_cm=longest,
+        partial_dims=False,
+    )
+    est_cny = q_money(compute_shipping_cny(chosen, w_eval.chargeable_weight_kg))
+    if est_cny is None:
+        return None
+    w_str = f"{w_eval.chargeable_weight_kg:.3f}".rstrip("0").rstrip(".") or "0"
+    if len(scenarios) == 1:
+        return est_cny, f"价格计算器预估（{chosen.name} · 计费 {w_str} kg）"
+    return est_cny, f"价格计算器预估（{len(order.items)} 个 SKU · 共 {total_units} 件 · {chosen.name} · {w_str} kg）"
 
 
 def compute_order_profit(
@@ -479,6 +626,31 @@ def compute_order_profit(
                     )
                     continue
 
+            if cat_key == "logistics":
+                pricing_est = _estimate_logistics_from_pricing(
+                    db, order, gross_orig, goods_rate, cache
+                )
+                if pricing_est is not None:
+                    est_cny, est_formula = pricing_est
+                    used_estimate = True
+                    order_curr = order.original_currency.upper()
+                    if order_curr == "CNY":
+                        total_fees_orig += est_cny
+                    elif order_curr == "RUB" and services_rate is not None and services_rate > 0:
+                        total_fees_orig += q_money(est_cny * services_rate) or Decimal("0")
+                    _add_fee_cny(est_cny, "CNY", use_goods=False, target_date=order_rate_date)
+                    breakdown.append(
+                        {
+                            "category": cat_key,
+                            "label": _fee_label(cat_key),
+                            "amount_original": str(est_cny),
+                            "currency": "CNY",
+                            "source": "rule_estimate",
+                            "formula": est_formula,
+                        }
+                    )
+                    continue
+
             if order_rate_date is not None:
                 rule = (
                     cache.get_fee_rule(db, order.store_id, fee_type, order_rate_date)
@@ -538,6 +710,18 @@ def compute_order_profit(
                         }
                     )
                     continue
+
+            if cat_key == "logistics":
+                breakdown.append(
+                    {
+                        "category": cat_key,
+                        "label": _fee_label(cat_key),
+                        "amount_original": None,
+                        "currency": "CNY",
+                        "source": "missing",
+                        "formula": "未匹配价格计算器 SKU 方案或物流费率规则（在价格计算器保存该 SKU 方案即可自动预估）",
+                    }
+                )
 
         # Any other actual fee categories (SERVICES rate on accrual date)
         known = {c for c, _ in fee_categories}

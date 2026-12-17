@@ -4,8 +4,8 @@ import { ChevronUp, Download, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/modules/auth/AuthContext';
 import { apiClient, extractErrorMessage } from '@/shared/api/client';
-import { useStores } from '@/shared/hooks/useStores';
-import { useRememberedStore, useUrlFilters } from '@/shared/hooks/useUrlFilters';
+import { useStoreSelection } from '@/shared/hooks/useStores';
+import { useUrlFilters } from '@/shared/hooks/useUrlFilters';
 import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
 import { DataTable } from '@/shared/ui/DataTable';
@@ -24,14 +24,14 @@ export function LedgerPage() {
   const { get, set } = useUrlFilters();
   const amountRef = useRef<HTMLInputElement>(null);
 
-  const filterStore = get('ledger_store_id');
+  const { storeId: filterStore, stores } = useStoreSelection();
   const filterDirection = get('direction');
   const filterCategory = get('category');
   const dateFrom = get('date_from');
   const dateTo = get('date_to');
   const q = get('q');
   const page = Number(get('page', '1')) || 1;
-  const hasFilters = Boolean(filterStore || filterDirection || filterCategory || dateFrom || dateTo || q);
+  const hasFilters = Boolean(filterDirection || filterCategory || dateFrom || dateTo || q);
 
   const [entryExpanded, setEntryExpanded] = useState(false);
   const [entryStoreId, setEntryStoreId] = useState('');
@@ -54,19 +54,11 @@ export function LedgerPage() {
   const [editPurchaseRef, setEditPurchaseRef] = useState('');
   const [editNote, setEditNote] = useState('');
 
-  const storesQuery = useStores();
-  const stores = useMemo(() => storesQuery.data ?? [], [storesQuery.data]);
-  const { storeId: rememberedStoreId } = useRememberedStore(
-    storesQuery.data,
-    user?.id,
-    user?.default_store_id,
-  );
-
   useEffect(() => {
     if (entryStoreId) return;
-    const defaultId = rememberedStoreId || stores[0]?.id || '';
+    const defaultId = filterStore || stores[0]?.id || '';
     if (defaultId) setEntryStoreId(defaultId);
-  }, [entryStoreId, rememberedStoreId, stores]);
+  }, [entryStoreId, filterStore, stores]);
 
   const ledgerQuery = useQuery({
     queryKey: ['ledger', filterStore, filterDirection, filterCategory, dateFrom, dateTo, q, page],
@@ -268,13 +260,11 @@ export function LedgerPage() {
       <Card className="overflow-hidden">
         <LedgerFilterBar
           q={q}
-          filterStore={filterStore}
           filterDirection={filterDirection}
           filterCategory={filterCategory}
           dateFrom={dateFrom}
           dateTo={dateTo}
           hasFilters={hasFilters}
-          stores={stores}
           onSetFilters={set}
         />
 

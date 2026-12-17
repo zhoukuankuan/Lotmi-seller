@@ -1,4 +1,5 @@
-﻿import { ChevronRight, Menu, PanelLeft, Search, X } from 'lucide-react';
+﻿import { Select as AntSelect } from 'antd';
+import { ChevronRight, Menu, PanelLeft, Search, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
@@ -8,6 +9,7 @@ import {
   SYSTEM_NAV_GROUP,
 } from '@/app/navigation';
 import { useAuth } from '@/modules/auth/AuthContext';
+import { useStoreSelection } from '@/shared/hooks/useStores';
 import { cn } from '@/shared/utils/cn';
 import { CommandPalette } from './CommandPalette';
 import { SidebarLink, SidebarNav } from './SidebarNav';
@@ -54,6 +56,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const visibleNavGroups = getVisibleNavGroups(user?.role);
   const visibleSystemItems = getVisibleSystemItems(user?.role);
   const activeTrail = findActiveNavTrail(location.pathname, { includePlanned: true });
+  const { storeId, setStoreId, storeOptions, stores } = useStoreSelection();
+  const hideGlobalStoreFilter = ['/rates', '/fee-rules', '/stores', '/users'].some((p) =>
+    location.pathname.startsWith(p),
+  );
 
   return (
     <div className="flex min-h-screen bg-canvas text-foreground">
@@ -135,10 +141,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {!hideGlobalStoreFilter && stores.length > 0 ? (
+              <AntSelect
+                showSearch
+                value={storeId}
+                onChange={(v) => setStoreId(v || '')}
+                optionFilterProp="label"
+                options={storeOptions}
+                popupMatchSelectWidth={false}
+                className="w-32 sm:w-44"
+                aria-label="全局店铺筛选"
+              />
+            ) : null}
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="flex h-8 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+              className="flex h-9 items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">速查订单 / 店铺…</span>

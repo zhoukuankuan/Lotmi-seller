@@ -79,7 +79,7 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { get, set: updateParam } = useUrlFilters();
-  const { storeId, setStoreId, storeOptions, activeStore } = useStoreSelection();
+  const { storeId, activeStore } = useStoreSelection();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [storeFeeDrawerOpen, setStoreFeeDrawerOpen] = useState(false);
@@ -552,16 +552,6 @@ export function OrdersPage() {
               onChange={(e) => setSearchInput(e.target.value)}
             />
           </div>
-
-          <AntSelect
-            showSearch
-            placeholder="全部店铺"
-            value={storeId}
-            onChange={(v) => setStoreId(v || '')}
-            style={{ width: 136 }}
-            optionFilterProp="label"
-            options={storeOptions}
-          />
 
           <AntSelect
             placeholder="全部模式"

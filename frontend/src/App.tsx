@@ -32,6 +32,9 @@ const FeeRulesPage = lazy(() =>
 const PricingPage = lazy(() =>
   import('@/modules/pricing/PricingPage').then((m) => ({ default: m.PricingPage })),
 );
+const ProductsListPage = lazy(() =>
+  import('@/modules/products/ProductsListPage').then((m) => ({ default: m.ProductsListPage })),
+);
 const UsersPage = lazy(() =>
   import('@/modules/settings/UsersPage').then((m) => ({ default: m.UsersPage })),
 );
@@ -165,6 +168,14 @@ function AuthedApp() {
             element={
               <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/pricing']}>
                 <PricingPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="/products/list"
+            element={
+              <RoleGuard allowedRoles={ROUTE_ALLOWED_ROLES['/products']}>
+                <ProductsListPage />
               </RoleGuard>
             }
           />

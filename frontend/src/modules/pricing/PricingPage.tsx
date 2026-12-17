@@ -66,7 +66,7 @@ export function PricingPage() {
   const activeTab: PricingTabKey =
     rawTab === 'scenarios' || rawTab === 'tariffs' ? rawTab : 'calc';
 
-  const { storeId, setStoreId, storeOptions } = useStoreSelection();
+  const { storeId } = useStoreSelection();
   const [form, setForm] = useState<PricingFormState>(() => ({
     ...INITIAL_PRICING_FORM,
     ...loadCustomDefaults(),
@@ -75,6 +75,14 @@ export function PricingPage() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const skipDefaultsRef = useRef(false);
+  const prevStoreRef = useRef(storeId);
+
+  useEffect(() => {
+    if (prevStoreRef.current !== storeId) {
+      prevStoreRef.current = storeId;
+      setForm((prev) => ({ ...prev, sku: '', productName: '' }));
+    }
+  }, [storeId]);
 
   const patchForm = useCallback((patch: Partial<PricingFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -204,7 +212,9 @@ export function PricingPage() {
     (item: PricingScenarioItem) => {
       skipDefaultsRef.current = true;
       if (item.store_id) {
-        setStoreId(item.store_id);
+        set({ store_id: item.store_id, tab: null });
+      } else {
+        set({ tab: null });
       }
       setForm({
         sku: item.sku || '',
@@ -238,10 +248,9 @@ export function PricingPage() {
         includeImportVat: item.include_import_vat,
         importVatPct: item.import_vat_pct,
       });
-      set({ tab: null });
       setNotice(`已载入方案「${item.product_name}」到测算台`);
     },
-    [set, setStoreId],
+    [set],
   );
 
   const skuOptions = useMemo(
@@ -301,16 +310,6 @@ export function PricingPage() {
         <div className="space-y-4">
           <FilterBar>
             <AntSelect
-              value={storeId}
-              onChange={(val) => {
-                setStoreId(val);
-                patchForm({ sku: '', productName: '' });
-              }}
-              options={storeOptions}
-              className="w-44"
-            />
-
-            <AntSelect
               showSearch
               allowClear
               disabled={!storeId}
@@ -321,7 +320,7 @@ export function PricingPage() {
               }}
               filterOption={false}
               options={skuOptions}
-              placeholder={storeId ? '从已有 SKU 导入参数（可选）' : '请先选择店铺'}
+              placeholder={storeId ? '从已有 SKU 导入参数（可选）' : '请先在顶部选择单个店铺'}
               className="min-w-[240px] flex-1 max-w-sm"
             />
 

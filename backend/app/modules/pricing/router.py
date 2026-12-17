@@ -10,6 +10,7 @@ from app.core.exceptions import AppError
 from app.core.schemas import PaginatedResponse
 from app.modules.auth.deps import Actor, require_roles, require_store_access, resolve_store_scope
 from app.modules.auth.models import UserRole
+from app.modules.orders.profit_engine import recompute_orders_for_sku
 from app.modules.stores.models import Store
 
 from .models import PricingLogisticsTariff, PricingScenario
@@ -350,6 +351,8 @@ def create_scenario(
             "selling_price_rub": str(row.selling_price_rub),
         },
     )
+    if row.store_id and row.sku:
+        recompute_orders_for_sku(db, row.store_id, row.sku)
     db.commit()
     db.refresh(row)
 
@@ -374,14 +377,19 @@ def delete_scenario(
         require_store_access(actor, row.store_id)
 
     pname = row.product_name
+    del_store_id = row.store_id
+    del_sku = row.sku
     db.delete(row)
+    db.flush()
     record_audit(
         db,
         actor=actor,
         action="pricing_scenario.delete",
         resource_type="pricing_scenario",
         resource_id=scenario_id,
-        detail={"product_name": pname, "store_id": row.store_id, "sku": row.sku},
+        detail={"product_name": pname, "store_id": del_store_id, "sku": del_sku},
     )
+    if del_store_id and del_sku:
+        recompute_orders_for_sku(db, del_store_id, del_sku)
     db.commit()
     return {"deleted": True, "id": scenario_id}

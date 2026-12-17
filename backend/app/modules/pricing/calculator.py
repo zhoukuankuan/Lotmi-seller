@@ -1,8 +1,10 @@
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, localcontext
 
 from app.core.decimal_utils import dec_str, q_money
 from app.core.exceptions import AppError
+from app.core.time_utils import business_today
 
 from .models import PricingLogisticsTariff
 from .schemas import (
@@ -17,6 +19,12 @@ AUTO_TIER_ORDER = ("ExtraSmall", "Budget", "Small", "Big", "PremiumSmall", "Prem
 TWO_PLACES = Decimal("0.01")
 WEIGHT_QUANT = Decimal("0.001")
 DIM_QUANT = Decimal("0.1")
+IMPORT_VAT_EFFECTIVE_DATE = date(2027, 1, 1)
+
+
+def default_include_import_vat(target_date: date | None = None) -> bool:
+    """22% cross-border import VAT takes effect on 2027-01-01."""
+    return (target_date or business_today()) >= IMPORT_VAT_EFFECTIVE_DATE
 
 
 def _fmt_pct(val: Decimal) -> str:
@@ -336,7 +344,8 @@ def evaluate_at_price(
     shipping_cny = compute_shipping_cny(tariff, w_eval.chargeable_weight_kg)
     shipping_rub = shipping_cny * ex
 
-    vat_pct = Decimal(req.import_vat_pct) if req.include_import_vat else Decimal("0")
+    use_vat = req.include_import_vat if req.include_import_vat is not None else default_include_import_vat()
+    vat_pct = Decimal(req.import_vat_pct) if use_vat else Decimal("0")
     vat_rub = (price_rub * vat_pct / (Decimal("100") + vat_pct)) if vat_pct > 0 else Decimal("0")
     vat_cny = vat_rub / ex
 
@@ -601,6 +610,9 @@ def calculate_pricing(
     """Pure Decimal pricing calculation supporting GLS CNY-tier matching and 22% price-inclusive VAT."""
     with localcontext() as ctx:
         ctx.prec = 64
+        use_vat = req.include_import_vat if req.include_import_vat is not None else default_include_import_vat()
+        if req.include_import_vat is None:
+            req = req.model_copy(update={"include_import_vat": use_vat})
         ex = Decimal(req.exchange_rate)
         volume_cm3, side_sum_cm, longest_side_cm, partial_dims = _extract_dims(req)
 
@@ -755,7 +767,7 @@ def calculate_pricing(
                 pct_of_price=pct_of(res.shipping_rub),
             ),
         ]
-        if req.include_import_vat and Decimal(req.import_vat_pct) > 0:
+        if use_vat and Decimal(req.import_vat_pct) > 0:
             vat_label_pct = f"{Decimal(req.import_vat_pct):.2f}".rstrip("0").rstrip(".")
             breakdown.append(
                 PricingCostLine(
@@ -881,8 +893,8 @@ def calculate_pricing(
             "sticker_fee_cny": dec_str(Decimal(req.sticker_fee_cny)) or "0.00",
             "platform_fees_rub": dec_str(res.platform_fees_rub) or "0.00",
             "platform_fees_cny": dec_str(res.platform_fees_cny) or "0.00",
-            "include_import_vat": req.include_import_vat,
-            "import_vat_pct": _fmt_pct(Decimal(req.import_vat_pct) if req.include_import_vat else Decimal("0")),
+            "include_import_vat": use_vat,
+            "import_vat_pct": _fmt_pct(Decimal(req.import_vat_pct) if use_vat else Decimal("0")),
             "vat_rub": dec_str(res.vat_rub) or "0.00",
             "vat_cny": dec_str(res.vat_cny) or "0.00",
             "total_fixed_cost_cny": dec_str(res.total_fixed_cost_cny) or "0.00",

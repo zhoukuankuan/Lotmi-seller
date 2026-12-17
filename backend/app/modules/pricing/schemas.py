@@ -170,7 +170,7 @@ class PricingCalculateRequest(BaseModel):
     withdrawal_pct: Decimal = Field(default=Decimal("1.2"), ge=0, le=Decimal("30"))
     ad_pct: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("80"))
     promo_discount_pct: Decimal = Field(default=Decimal("0"), ge=0, lt=Decimal("95"))
-    include_import_vat: bool = True
+    include_import_vat: bool | None = None
     import_vat_pct: Decimal = Field(default=Decimal("22"), ge=0, le=Decimal("50"))
 
 

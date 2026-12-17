@@ -40,7 +40,7 @@ const DATE_PRESETS: { label: string; value: [Dayjs, Dayjs] }[] = [
 export function SkuEconomicsPage() {
   const navigate = useNavigate();
   const { get, set } = useUrlFilters();
-  const { storeId, setStoreId, storeOptions } = useStoreSelection();
+  const { storeId } = useStoreSelection();
 
   const dateFrom = get('date_from');
   const dateTo = get('date_to');
@@ -279,16 +279,6 @@ export function SkuEconomicsPage() {
               onChange={(e) => set({ q: e.target.value })}
             />
           </div>
-
-          <AntSelect
-            showSearch
-            placeholder="全部店铺"
-            value={storeId}
-            onChange={(v) => setStoreId(v || '')}
-            style={{ minWidth: 156 }}
-            optionFilterProp="label"
-            options={storeOptions}
-          />
 
           <RangePicker
             presets={DATE_PRESETS}

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { DatePicker, Select as AntSelect } from 'antd';
+import { DatePicker } from 'antd';
 import dayjs from 'dayjs';
 import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -20,7 +20,7 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const { get, set } = useUrlFilters();
   const periodMonth = get('month', dayjs().format('YYYY-MM'));
-  const { storeId, setStoreId, storeOptions } = useStoreSelection();
+  const { storeId } = useStoreSelection();
   const [showNormalItems, setShowNormalItems] = useState(false);
 
   const overviewQuery = useQuery({
@@ -78,15 +78,6 @@ export function DashboardPage() {
             onChange={(d) => {
               if (d) set({ month: d.format('YYYY-MM') });
             }}
-          />
-          <AntSelect
-            showSearch
-            placeholder="全部店铺"
-            value={storeId}
-            onChange={(v) => setStoreId(v || '')}
-            style={{ minWidth: 172 }}
-            optionFilterProp="label"
-            options={storeOptions}
           />
         </>
       }

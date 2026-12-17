@@ -27,6 +27,8 @@ from app.modules.orders.router import router as orders_router
 from app.modules.pricing import models as _pricing_models  # noqa: F401
 from app.modules.pricing.router import router as pricing_router
 from app.modules.pricing.seed import ensure_default_pricing_tariffs
+from app.modules.products import models as _product_models  # noqa: F401
+from app.modules.products.router import router as products_router
 from app.modules.rates import models as _rate_models  # noqa: F401
 from app.modules.rates.router import router as rates_router
 from app.modules.settlement import models as _settlement_models  # noqa: F401
@@ -87,6 +89,7 @@ def create_app() -> FastAPI:
     app.include_router(ledger_router)
     app.include_router(dashboard_router)
     app.include_router(pricing_router)
+    app.include_router(products_router)
 
     # Serve built frontend dist if present (for LAN single-server deployment)
     dist_dir = Path(settings.frontend_dist_dir)

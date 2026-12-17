@@ -48,6 +48,7 @@ export interface NavGroup {
   key: string;
   title: string;
   collapsible?: boolean;
+  hideHeader?: boolean;
   items: NavItem[];
 }
 
@@ -71,7 +72,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     key: 'analytics',
     title: '经营分析',
-    collapsible: true,
+    collapsible: false,
+    hideHeader: true,
     items: [
       {
         key: 'dashboard',
@@ -79,14 +81,6 @@ export const NAV_GROUPS: NavGroup[] = [
         path: '/dashboard',
         icon: BarChart3,
         allowedRoles: ROUTE_ALLOWED_ROLES['/dashboard'],
-        status: 'active',
-      },
-      {
-        key: 'sku-economics',
-        label: 'SKU 盈利',
-        path: '/sku-economics',
-        icon: TrendingUp,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/sku-economics'],
         status: 'active',
       },
       {
@@ -108,141 +102,49 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    key: 'orders-finance',
-    title: '订单与财务',
-    collapsible: true,
-    items: [
-      {
-        key: 'orders',
-        label: '订单经营利润',
-        path: '/orders',
-        icon: ShoppingBag,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/orders'],
-        status: 'active',
-      },
-      {
-        key: 'settlement',
-        label: '平台结算',
-        path: '/settlement',
-        icon: FileSpreadsheet,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/settlement'],
-        status: 'active',
-      },
-      {
-        key: 'ledger',
-        label: '资金账本',
-        path: '/ledger',
-        icon: Wallet,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/ledger'],
-        status: 'active',
-      },
-    ],
-  },
-  {
-    key: 'operations-growth',
-    title: '运营与营销',
-    collapsible: true,
-    items: [
-      {
-        key: 'pricing',
-        label: '价格计算器',
-        path: '/pricing',
-        icon: Calculator,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/pricing'],
-        status: 'active',
-      },
-      {
-        key: 'promotions',
-        label: '价格与促销',
-        path: '/promotions',
-        icon: Tag,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
-        status: 'planned',
-        children: [
-          {
-            key: 'promotions-prices',
-            label: '调价与价格指数',
-            path: '/promotions/prices',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
-            status: 'planned',
-          },
-          {
-            key: 'promotions-campaigns',
-            label: '营销活动',
-            path: '/promotions/campaigns',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
-            status: 'planned',
-          },
-          {
-            key: 'promotions-auto-delete',
-            label: '自动删促销',
-            path: '/promotions/auto-delete',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
-            status: 'planned',
-          },
-        ],
-      },
-      {
-        key: 'advertising',
-        label: '广告投放',
-        path: '/advertising',
-        icon: Megaphone,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/advertising'],
-        status: 'planned',
-        children: [
-          {
-            key: 'advertising-monitor',
-            label: '投放监控',
-            path: '/advertising/monitor',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/advertising'],
-            status: 'planned',
-          },
-          {
-            key: 'advertising-rules',
-            label: '自动规则',
-            path: '/advertising/rules',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/advertising'],
-            status: 'planned',
-          },
-        ],
-      },
-    ],
-  },
-  {
     key: 'catalog-listing',
-    title: '商品与上架',
+    title: '商品中心',
     collapsible: true,
     items: [
       {
-        key: 'products',
-        label: '商品管控',
-        path: '/products',
+        key: 'products-list',
+        label: '在售 SKU 列表',
+        path: '/products/list',
         icon: Boxes,
         allowedRoles: ROUTE_ALLOWED_ROLES['/products'],
+        status: 'active',
+      },
+      {
+        key: 'sku-economics',
+        label: 'SKU 盈利',
+        path: '/sku-economics',
+        icon: TrendingUp,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/sku-economics'],
+        status: 'active',
+      },
+      {
+        key: 'costs',
+        label: 'SKU 成本',
+        path: '/costs',
+        icon: Package,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/costs'],
+        status: 'active',
+      },
+      {
+        key: 'products-stocks',
+        label: '库存管控',
+        path: '/products/stocks',
+        icon: Package,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/products'],
         status: 'planned',
-        children: [
-          {
-            key: 'products-list',
-            label: '在售 SKU 列表',
-            path: '/products/list',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/products'],
-            status: 'planned',
-          },
-          {
-            key: 'products-stocks',
-            label: '库存管控',
-            path: '/products/stocks',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/products'],
-            status: 'planned',
-          },
-          {
-            key: 'products-migration',
-            label: '店铺迁移',
-            path: '/products/migration',
-            allowedRoles: ROUTE_ALLOWED_ROLES['/products'],
-            status: 'planned',
-          },
-        ],
+      },
+      {
+        key: 'products-migration',
+        label: '店铺迁移',
+        path: '/products/migration',
+        icon: RefreshCw,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/products'],
+        status: 'planned',
       },
       {
         key: 'selection',
@@ -286,10 +188,104 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    key: 'extensions',
-    title: 'AI 与扩展',
+    key: 'orders-finance',
+    title: '订单与财务',
     collapsible: true,
     items: [
+      {
+        key: 'orders',
+        label: '订单经营利润',
+        path: '/orders',
+        icon: ShoppingBag,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/orders'],
+        status: 'active',
+      },
+      {
+        key: 'settlement',
+        label: '平台结算',
+        path: '/settlement',
+        icon: FileSpreadsheet,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/settlement'],
+        status: 'active',
+      },
+      {
+        key: 'ledger',
+        label: '资金账本',
+        path: '/ledger',
+        icon: Wallet,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/ledger'],
+        status: 'active',
+      },
+    ],
+  },
+  {
+    key: 'promotions-growth',
+    title: '价格与促销',
+    collapsible: true,
+    items: [
+      {
+        key: 'promotions-prices',
+        label: '调价与价格指数',
+        path: '/promotions/prices',
+        icon: Tag,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
+        status: 'planned',
+      },
+      {
+        key: 'promotions-auto-delete',
+        label: '自动删促销',
+        path: '/promotions/auto-delete',
+        icon: ShieldAlert,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
+        status: 'planned',
+      },
+      {
+        key: 'promotions-campaigns',
+        label: '营销活动',
+        path: '/promotions/campaigns',
+        icon: TrendingUp,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/promotions'],
+        status: 'planned',
+      },
+      {
+        key: 'advertising',
+        label: '广告投放',
+        path: '/advertising',
+        icon: Megaphone,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/advertising'],
+        status: 'planned',
+        children: [
+          {
+            key: 'advertising-monitor',
+            label: '投放监控',
+            path: '/advertising/monitor',
+            allowedRoles: ROUTE_ALLOWED_ROLES['/advertising'],
+            status: 'planned',
+          },
+          {
+            key: 'advertising-rules',
+            label: '自动规则',
+            path: '/advertising/rules',
+            allowedRoles: ROUTE_ALLOWED_ROLES['/advertising'],
+            status: 'planned',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'tools-extensions',
+    title: '运营工具',
+    collapsible: true,
+    items: [
+      {
+        key: 'pricing',
+        label: '价格计算器',
+        path: '/pricing',
+        icon: Calculator,
+        allowedRoles: ROUTE_ALLOWED_ROLES['/pricing'],
+        status: 'active',
+      },
       {
         key: 'ai-studio',
         label: 'AI 工作室',
@@ -337,14 +333,6 @@ export const NAV_GROUPS: NavGroup[] = [
     title: '基础资料',
     collapsible: true,
     items: [
-      {
-        key: 'costs',
-        label: 'SKU 成本',
-        path: '/costs',
-        icon: Package,
-        allowedRoles: ROUTE_ALLOWED_ROLES['/costs'],
-        status: 'active',
-      },
       {
         key: 'rates',
         label: '汇率管理',

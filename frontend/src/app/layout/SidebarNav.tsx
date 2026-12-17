@@ -235,27 +235,31 @@ export function SidebarNav({ groups, collapsed = false, onSelect, className }: S
         const hasActive = groupHasActiveRoute(group, location.pathname);
         const isOpen = collapsed || group.collapsible === false || !collapsedGroups[group.key] || hasActive;
 
+        const showHeader = !(group.hideHeader && group.items.length === 1);
+
         return (
           <div key={group.key}>
             {!collapsed ? (
-              group.collapsible !== false ? (
-                <button
-                  type="button"
-                  onClick={() => toggleGroup(group.key)}
-                  aria-expanded={isOpen}
-                  className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
-                >
-                  <span className="truncate">{group.title}</span>
-                  <ChevronDown
-                    className={cn(
-                      'h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150',
-                      !isOpen && '-rotate-90',
-                    )}
-                  />
-                </button>
-              ) : (
-                <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{group.title}</div>
-              )
+              showHeader ? (
+                group.collapsible !== false ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.key)}
+                    aria-expanded={isOpen}
+                    className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+                  >
+                    <span className="truncate">{group.title}</span>
+                    <ChevronDown
+                      className={cn(
+                        'h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150',
+                        !isOpen && '-rotate-90',
+                      )}
+                    />
+                  </button>
+                ) : (
+                  <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{group.title}</div>
+                )
+              ) : null
             ) : idx > 0 ? (
               <div className="mx-auto mb-1.5 h-px w-6 bg-border" />
             ) : null}

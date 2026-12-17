@@ -606,3 +606,113 @@ def test_pricing_store_sku_benchmark_scenarios_and_permissions(client_and_db):
 
     # Delete scenario as admin
     assert client.delete(f"/api/pricing/scenarios/{sc_id}", headers=headers).status_code == 200
+
+
+def test_in_transit_order_estimates_logistics_from_pricing_scenario(client_and_db):
+    client, SessionMaker = client_and_db
+    headers = _setup_admin(client)
+
+    store_id = client.post(
+        "/api/stores",
+        headers=headers,
+        json={"name": "在途物流预估店", "client_id": "88009", "api_key": "k-88009"},
+    ).json()["id"]
+
+    today = business_today("Europe/Moscow")
+    rate_date_str = (today - timedelta(days=10)).isoformat()
+    client.post(
+        "/api/exchange-rates",
+        headers=headers,
+        json={"rate_date": rate_date_str, "currency": "CNY", "purpose": "GOODS", "rate_to_rub": "12.5"},
+    )
+    client.post(
+        "/api/exchange-rates",
+        headers=headers,
+        json={"rate_date": rate_date_str, "currency": "CNY", "purpose": "SERVICES", "rate_to_rub": "12.5"},
+    )
+    client.post(
+        "/api/costs/versions",
+        headers=headers,
+        json={
+            "store_id": store_id,
+            "sku": "SKU-LOG-1",
+            "product_name": "测试物流预估商品",
+            "effective_from": (today - timedelta(days=10)).isoformat(),
+            "unit_cost_cny": "42.00",
+        },
+    )
+
+    with SessionMaker() as db:
+        o = Order(
+            store_id=store_id,
+            posting_number="88009-0001-1",
+            fulfillment_type=FulfillmentType.rFBS,
+            platform_status="delivering",
+            original_currency="RUB",
+            contract_currency="CNY",
+            ordered_date=today - timedelta(days=2),
+            shipped_date=today - timedelta(days=1),
+            gross_sales_original=Decimal("3200.00"),
+        )
+        o.items.append(
+            OrderItem(
+                sku="SKU-LOG-1",
+                product_name="测试物流预估商品",
+                quantity=1,
+                unit_price_original=Decimal("3200.00"),
+                line_total_original=Decimal("3200.00"),
+            )
+        )
+        db.add(o)
+        db.flush()
+        compute_order_profit(db, o)
+        db.commit()
+        order_id = o.id
+
+    # Before saving a PricingScenario: logistics line is transparently marked missing
+    detail_before = client.get(f"/api/orders/{order_id}", headers=headers).json()
+    log_before = next(b for b in detail_before["breakdown"] if b["category"] == "logistics")
+    assert log_before["source"] == "missing"
+    assert log_before["amount_original"] is None
+    fees_before = Decimal(detail_before["platform_fees_cny"])
+
+    # Save a PricingScenario for (store_id, SKU-LOG-1) -> auto-recomputes in-transit order
+    sc_res = client.post(
+        "/api/pricing/scenarios",
+        headers=headers,
+        json={
+            "store_id": store_id,
+            "sku": "SKU-LOG-1",
+            "product_name": "测试物流预估商品",
+            "calculation": {
+                "store_id": store_id,
+                "sku": "SKU-LOG-1",
+                "input_mode": "forward",
+                "price_currency": "RUB",
+                "selling_price": "3200",
+                "purchase_cost_cny": "42",
+                "exchange_rate": "12.5",
+                "actual_weight_kg": "0.45",
+                "length_cm": "20",
+                "width_cm": "15",
+                "height_cm": "10",
+            },
+        },
+    )
+    assert sc_res.status_code == 201
+    sc_id = sc_res.json()["id"]
+
+    expected_ship = Decimal(sc_res.json()["computed_logistics_cny"])
+    detail_after = client.get(f"/api/orders/{order_id}", headers=headers).json()
+    log_after = next(b for b in detail_after["breakdown"] if b["category"] == "logistics")
+    assert log_after["source"] == "rule_estimate"
+    assert log_after["currency"] == "CNY"
+    assert log_after["amount_original"] == str(expected_ship)
+    assert "价格计算器预估" in log_after["formula"]
+    assert Decimal(detail_after["platform_fees_cny"]) == fees_before + expected_ship
+
+    # Deleting scenario removes the estimate on recompute
+    assert client.delete(f"/api/pricing/scenarios/{sc_id}", headers=headers).status_code == 200
+    detail_del = client.get(f"/api/orders/{order_id}", headers=headers).json()
+    log_del = next(b for b in detail_del["breakdown"] if b["category"] == "logistics")
+    assert log_del["source"] == "missing"
